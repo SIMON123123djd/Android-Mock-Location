@@ -1,0 +1,28 @@
+html, body, #map { width: 100%; height: 100%; margin: 0; }
+body { overflow: hidden; color: #242b32; font: 14px system-ui, sans-serif; }
+#map { background: #dce2e3; }
+.leaflet-container .leaflet-control-attribution { background: #f4f5f5; padding: 4px 8px; }
+.leaflet-container .leaflet-control-attribution a { color: #284957; }
+.selection-pin .pin-shape {
+  display: block;
+  width: 25px;
+  height: 25px;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  border-radius: 50% 50% 50% 2px;
+  background: #324552;
+  box-shadow: -2px 3px 6px #25354065;
+  transform: rotate(-45deg);
+}
+.selection-pin .pin-shape::before {
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: #fff;
+  content: "";
+}
+#offline {
+  position: absolute; z-index: 1000; top: 12px; left: 12px; right: 12px;
+  margin: 0; padding: 10px 12px; border-radius: 9px; background: #f2f4f5;
+  box-shadow: 0 2px 5px #28364126; pointer-events: none;
+}

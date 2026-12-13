@@ -1,55 +1,65 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@color/mock_canvas" android:fillViewport="true">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical" android:paddingLeft="22dp" android:paddingRight="22dp"
-        android:paddingTop="22dp" android:paddingBottom="24dp" android:focusableInTouchMode="true">
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/pin_screen" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/mock_canvas" android:orientation="vertical"
+    android:paddingLeft="16dp" android:paddingRight="16dp" android:paddingBottom="6dp">
 
-        <TextView android:id="@+id/label_fixed_position" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:text="@string/mock_place"
-            android:textSize="23sp" android:textStyle="bold" android:textColor="@color/mock_ink"/>
+    <LinearLayout android:id="@+id/map_search_row" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:orientation="horizontal"
+        android:layout_marginTop="8dp" android:layout_marginBottom="8dp">
+        <Button android:id="@+id/button_search" style="@style/MockConsoleButton"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="@string/mock_map_search" android:gravity="center_vertical"
+            android:layout_marginRight="8dp" android:layout_marginEnd="8dp"/>
+        <Button android:id="@+id/button_voice" style="@style/MockConsoleButton"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/mock_voice"/>
+        <Button android:id="@+id/button_map_more" style="@style/MockConsoleButton"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginLeft="8dp" android:layout_marginStart="8dp"
+            android:text="@string/mock_map_more"/>
+    </LinearLayout>
 
-        <EditText android:id="@+id/input_fixed_position" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:minHeight="56dp" android:layout_marginTop="12dp"
-            android:paddingLeft="15dp" android:paddingRight="15dp" android:paddingTop="12dp" android:paddingBottom="12dp"
-            android:background="@drawable/mock_input" android:hint="@string/mock_hint"
-            android:textColor="@color/mock_ink" android:textColorHint="@color/mock_muted"
-            android:textSize="16sp" android:inputType="textPostalAddress" android:imeOptions="actionSearch"
-            android:singleLine="true" android:selectAllOnFocus="true"/>
+    <FrameLayout android:id="@+id/map_frame" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1"
+        android:background="@drawable/mock_map_frame" android:padding="1dp">
+        <TextView android:id="@+id/map_fallback" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:gravity="center" android:padding="18dp"
+            android:text="@string/mock_map_fallback" android:textColor="@color/mock_ink"/>
+    </FrameLayout>
 
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="horizontal" android:layout_marginTop="12dp">
-            <Button android:id="@+id/button_voice" style="@style/MockConsoleButton"
-                android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                android:layout_marginRight="8dp" android:text="@string/mock_voice"/>
-            <Button android:id="@+id/button_here" style="@style/MockConsoleButton"
-                android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                android:text="@string/mock_here"/>
-        </LinearLayout>
+    <LinearLayout android:id="@+id/map_quick_row" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <Button android:id="@+id/button_here" style="@style/MockQuietButton"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/mock_map_here"/>
+        <Button android:id="@+id/button_map_places" style="@style/MockQuietButton"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/mock_map_places"/>
+        <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
+        <Button android:id="@+id/button_map_zoom_out" style="@style/MockQuietButton"
+            android:layout_width="48dp" android:layout_height="wrap_content"
+            android:contentDescription="@string/mock_map_zoom_out" android:text="@string/mock_map_minus"/>
+        <Button android:id="@+id/button_map_zoom_in" style="@style/MockQuietButton"
+            android:layout_width="48dp" android:layout_height="wrap_content"
+            android:contentDescription="@string/mock_map_zoom_in" android:text="@string/mock_map_plus"/>
+    </LinearLayout>
 
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="22dp" android:text="@string/mock_saved_places"
-            android:textColor="@color/mock_muted" android:textStyle="bold" android:textSize="14sp"/>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="horizontal" android:layout_marginTop="8dp">
-            <Button android:id="@+id/button_home" style="@style/MockConsoleButton"
-                android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                android:layout_marginRight="8dp" android:text="@string/mock_home"/>
-            <Button android:id="@+id/button_work" style="@style/MockConsoleButton"
-                android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                android:text="@string/mock_work"/>
-        </LinearLayout>
-        <Button android:id="@+id/button_edit_places" style="@style/MockConsoleButton"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="8dp" android:text="@string/mock_edit_places"/>
-
-        <Button android:id="@+id/button_mock_timer" style="@style/MockConsoleButton"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="20dp" android:text="@string/mock_timer"/>
-
+    <LinearLayout android:id="@+id/map_pin_dock" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="2dp" android:orientation="vertical"
+        android:background="@drawable/mock_dock" android:padding="10dp">
+        <TextView android:id="@+id/map_selection_title" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="@string/mock_map_pick"
+            android:textColor="@color/mock_ink" android:textSize="17sp" android:textStyle="bold"
+            android:maxLines="2" android:ellipsize="end"/>
+        <TextView android:id="@+id/map_selection_caption" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="2dp"
+            android:text="@string/mock_map_help" android:textColor="@color/mock_muted" android:textSize="13sp"
+            android:maxLines="2" android:ellipsize="end"/>
         <Button android:id="@+id/button_toggle_state" style="@style/MockConsolePrimary"
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="10dp" android:text="@string/mock_start"/>
+            android:layout_marginTop="8dp" android:text="@string/mock_start"/>
     </LinearLayout>
-</ScrollView>
+
+</LinearLayout>

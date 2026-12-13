@@ -8,6 +8,8 @@
         <package android:name="com.github.warren_bank.mock_location.service.microg_nlp_backend" />
     </queries>
 
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- required to mock location -->
     <uses-permission android:name="android.permission.ACCESS_MOCK_LOCATION"
         tools:ignore="MockLocation,ProtectedPermissions" />
@@ -58,6 +60,11 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
 

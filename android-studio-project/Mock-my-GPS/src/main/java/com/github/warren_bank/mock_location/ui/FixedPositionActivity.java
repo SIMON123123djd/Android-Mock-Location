@@ -22,6 +22,8 @@ import android.location.Geocoder;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.content.res.Configuration;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -29,10 +31,15 @@ import android.os.Process;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.speech.RecognizerIntent;
-import android.text.Editable;
 import android.text.InputType;
-import android.text.TextWatcher;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import com.github.warren_bank.mock_location.ui.components.StreetMapView;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.Toast;
@@ -51,9 +58,12 @@ public class FixedPositionActivity extends Activity implements RuntimePermission
         "[+-]?(?:[0-9.]+(?:[eE][+-]?[0-9]+)?|NaN|Infinity)\\s*,\\s*[+-]?(?:[0-9.]+(?:[eE][+-]?[0-9]+)?|NaN|Infinity)";
 
     private final Handler main = new Handler();
-    private EditText input;
+    private StreetMapView map;
+    private LocPoint selection;
+    private String selectionLabel;
+    private TextView selectionTitle;
+    private TextView selectionCaption;
     private Button submit;
-    private Button timer;
     private SharedPreferences places;
     private LocationManager locationManager;
     private LocationListener fixListener;
@@ -67,54 +77,213 @@ public class FixedPositionActivity extends Activity implements RuntimePermission
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.activity_fixed_position);
-        input = (EditText) findViewById(R.id.input_fixed_position);
         submit = (Button) findViewById(R.id.button_toggle_state);
-        timer = (Button) findViewById(R.id.button_mock_timer);
-        if (Build.VERSION.SDK_INT >= 14) {
-            for (int id : new int[]{R.id.button_toggle_state, R.id.button_mock_timer, R.id.button_voice,
-                R.id.button_here, R.id.button_home, R.id.button_work, R.id.button_edit_places}) {
-                ((Button) findViewById(id)).setAllCaps(false);
-            }
-        }
+        selectionTitle = (TextView) findViewById(R.id.map_selection_title);
+        selectionCaption = (TextView) findViewById(R.id.map_selection_caption);
         places = getSharedPreferences("quick_places", MODE_PRIVATE);
         locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
         if (state != null) {
-            input.setText(state.getString("location"));
+            selection = parsePoint(state.getString("location"));
+            selectionLabel = state.getString("locationLabel");
             if (state.containsKey("nextDelay")) nextDelay = state.getLong("nextDelay");
         } else if (LocationService.isStarted()) {
-            LocPoint point = LocationService.getLocationThreadManager().getCurrentLocPoint();
-            if (point != null) input.setText(point.toString());
+            selection = LocationService.getLocationThreadManager().getCurrentLocPoint();
         } else if (SharedPrefs.hasTripOrigin(this)) {
-            LocPoint point = SharedPrefs.getTripOrigin(this);
-            if (point.isValid()) input.setText(point.toString());
+            LocPoint previous = SharedPrefs.getTripOrigin(this);
+            if (previous.isValid()) selection = previous;
         }
 
-        submit.setOnClickListener(v -> submitLocation());
-        input.setOnEditorActionListener((view, action, event) -> {
+        setupButtons();
+        FrameLayout frame = (FrameLayout) findViewById(R.id.map_frame);
+        if (Build.VERSION.SDK_INT >= 19) {
+            map = new StreetMapView(this);
+            frame.addView(map, new FrameLayout.LayoutParams(-1, -1));
+            findViewById(R.id.map_fallback).setVisibility(View.GONE);
+            map.open(new StreetMapView.Listener() {
+                @Override public void onPinSelected(LocPoint point) {
+                    cancelPending();
+                    select(point, null, false);
+                }
+                @Override public void onAttributionRequested() {
+                    openExternal(Uri.parse("https://www.openstreetmap.org/copyright"));
+                }
+            });
+        } else {
+            findViewById(R.id.button_map_zoom_in).setVisibility(View.GONE);
+            findViewById(R.id.button_map_zoom_out).setVisibility(View.GONE);
+        }
+        if (Build.VERSION.SDK_INT >= 21) frame.setClipToOutline(true);
+        arrangeMap(getResources().getConfiguration());
+        select(selection, selectionLabel, true);
+        refreshSession();
+    }
+
+    private void setupButtons() {
+        submit.setOnClickListener(v -> {
+            if (selection != null) startAt(selection, selectionLabel);
+        });
+        findViewById(R.id.button_search).setOnClickListener(v -> showSearch());
+        findViewById(R.id.button_voice).setOnClickListener(v -> listen());
+        findViewById(R.id.button_here).setOnClickListener(v -> keepHere(false));
+        findViewById(R.id.button_map_places).setOnClickListener(v -> showPlaces());
+        findViewById(R.id.button_map_more).setOnClickListener(v -> showMore());
+        findViewById(R.id.button_map_zoom_in).setOnClickListener(v -> zoomMap(true));
+        findViewById(R.id.button_map_zoom_out).setOnClickListener(v -> zoomMap(false));
+        if (Build.VERSION.SDK_INT >= 14) {
+            for (int id : new int[]{R.id.button_toggle_state, R.id.button_search, R.id.button_voice, R.id.button_here,
+                R.id.button_map_places, R.id.button_map_more, R.id.button_map_zoom_in, R.id.button_map_zoom_out}) {
+                Button button = (Button) findViewById(id);
+                button.setAllCaps(false);
+                if (Build.VERSION.SDK_INT >= 21 && (id == R.id.button_search || id == R.id.button_voice
+                    || id == R.id.button_map_more || id == R.id.button_toggle_state)) {
+                    button.setElevation(dp(2));
+                }
+            }
+        }
+    }
+
+    private boolean wideLayout;
+    private LinearLayout side;
+    private View searchRow;
+    private View quickRow;
+    private View pinDock;
+
+    private void arrangeMap(Configuration configuration) {
+        LinearLayout root = (LinearLayout) findViewById(R.id.pin_screen);
+        View frame = findViewById(R.id.map_frame);
+        if (searchRow == null) {
+            searchRow = findViewById(R.id.map_search_row);
+            quickRow = findViewById(R.id.map_quick_row);
+            pinDock = findViewById(R.id.map_pin_dock);
+        }
+        boolean wide = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            && getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density >= 560;
+        if (wide == wideLayout) return;
+        wideLayout = wide;
+        if (wide) {
+            LinearLayout.LayoutParams tools = (LinearLayout.LayoutParams) searchRow.getLayoutParams();
+            LinearLayout.LayoutParams shortcuts = (LinearLayout.LayoutParams) quickRow.getLayoutParams();
+            LinearLayout.LayoutParams dock = (LinearLayout.LayoutParams) pinDock.getLayoutParams();
+            root.removeView(searchRow);
+            root.removeView(quickRow);
+            root.removeView(pinDock);
+            root.setOrientation(LinearLayout.HORIZONTAL);
+            frame.setLayoutParams(new LinearLayout.LayoutParams(0, -1, 1));
+            side = new LinearLayout(this);
+            side.setOrientation(LinearLayout.VERTICAL);
+            side.setPadding(dp(12), 0, 0, 0);
+            side.addView(searchRow, tools);
+            side.addView(quickRow, shortcuts);
+            side.addView(pinDock, dock);
+            root.addView(side, new LinearLayout.LayoutParams(dp(265), -1));
+        } else {
+            side.removeAllViews();
+            root.removeView(side);
+            side = null;
+            root.setOrientation(LinearLayout.VERTICAL);
+            root.addView(searchRow, 0);
+            frame.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1));
+            root.addView(quickRow);
+            root.addView(pinDock);
+        }
+        if (Build.VERSION.SDK_INT >= 19 && map != null) frame.post(() -> map.refreshSize());
+    }
+
+    @Override public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        arrangeMap(configuration);
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private void zoomMap(boolean closer) {
+        if (Build.VERSION.SDK_INT >= 19 && map != null) map.zoom(closer);
+    }
+
+    private void showSearch() {
+        cancelPending();
+        EditText field = new EditText(this);
+        field.setSingleLine();
+        field.setHint(R.string.mock_map_search_hint);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS);
+        field.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        FrameLayout container = new FrameLayout(this);
+        container.setPadding(dp(20), dp(8), dp(20), 0);
+        field.setBackgroundResource(R.drawable.mock_input);
+        field.setPadding(dp(12), dp(12), dp(12), dp(12));
+        container.addView(field, new FrameLayout.LayoutParams(-1, -2));
+        AlertDialog dialog = new AlertDialog.Builder(getParent()).setTitle(R.string.mock_map_search)
+            .setView(container).setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.mock_map_find, null).create();
+        Runnable search = () -> {
+            String query = field.getText().toString().trim();
+            if (query.length() == 0) {
+                field.setError(getString(R.string.mock_address_empty));
+                return;
+            }
+            if (query.matches(COORDINATE_PAIR) && parsePoint(query) == null) {
+                field.setError(getString(R.string.mock_invalid_coords));
+                return;
+            }
+            dialog.dismiss();
+            lookUp(query, (point, label) -> select(point, label, true));
+        };
+        field.setOnEditorActionListener((view, action, event) -> {
             if (action != EditorInfo.IME_ACTION_SEARCH) return false;
-            submitLocation();
+            search.run();
             return true;
         });
-        input.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
-            @Override public void afterTextChanged(Editable value) { cancelPending(); }
-        });
-        findViewById(R.id.button_voice).setOnClickListener(v -> listen());
-        findViewById(R.id.button_here).setOnClickListener(v -> keepHere());
-        findViewById(R.id.button_home).setOnClickListener(v -> usePlace(HOME));
-        findViewById(R.id.button_work).setOnClickListener(v -> usePlace(WORK));
-        findViewById(R.id.button_edit_places).setOnClickListener(v ->
-            new AlertDialog.Builder(this).setTitle(R.string.mock_edit_places)
-                .setItems(new String[]{placeLabel(HOME), placeLabel(WORK)},
-                    (dialog, index) -> editPlace(index == 0 ? HOME : WORK)).show());
-        timer.setOnClickListener(v -> chooseTimer());
-        refreshSession();
+        field.requestFocus();
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> search.run());
+    }
+
+    private void showPlaces() {
+        cancelPending();
+        new AlertDialog.Builder(getParent()).setTitle(R.string.mock_map_places)
+            .setItems(new String[]{placeLabel(HOME), placeLabel(WORK), getString(R.string.mock_edit_places)},
+                (dialog, index) -> {
+                    if (index < 2) usePlace(index == 0 ? HOME : WORK, false);
+                    else new AlertDialog.Builder(getParent()).setTitle(R.string.mock_edit_places)
+                        .setItems(new String[]{placeLabel(HOME), placeLabel(WORK)},
+                            (edit, choice) -> editPlace(choice == 0 ? HOME : WORK)).show();
+                }).show();
+    }
+
+    private void showMore() {
+        cancelPending();
+        long delay = LocationService.isStarted() ? LocationService.getLocationThreadManager().getStopDelay() : selectedDelay();
+        String timer = getString(R.string.mock_timer_value, delay == 0
+            ? getString(R.string.mock_timer_off) : minutesLabel(delay));
+        new AlertDialog.Builder(getParent()).setItems(new String[]{timer, getString(R.string.mock_google_open)},
+            (dialog, index) -> {
+                if (index == 0) chooseTimer();
+                else if (selection == null) openExternal(Uri.parse("https://www.google.com/maps"));
+                else openExternal(Uri.parse("https://www.google.com/maps/search/").buildUpon()
+                    .appendQueryParameter("api", "1").appendQueryParameter("query",
+                        selection.getLatitude() + "," + selection.getLongitude()).build());
+            }).show();
+    }
+
+    private void openExternal(Uri uri) {
+        Intent intent = new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE);
+        if ("www.google.com".equals(uri.getHost())) {
+            try {
+                startActivity(new Intent(intent).setPackage("com.google.android.apps.maps"));
+                return;
+            } catch (ActivityNotFoundException ignored) {}
+        }
+        try { startActivity(intent); }
+        catch (ActivityNotFoundException error) { message(R.string.mock_map_no_browser); }
     }
 
     @Override
     protected void onSaveInstanceState(Bundle state) {
-        state.putString("location", input.getText().toString());
+        if (selection != null) state.putString("location", selection.toString());
+        state.putString("locationLabel", selectionLabel);
         state.putLong("nextDelay", nextDelay);
         super.onSaveInstanceState(state);
     }
@@ -123,6 +292,7 @@ public class FixedPositionActivity extends Activity implements RuntimePermission
     protected void onResume() {
         super.onResume();
         visible = true;
+        if (Build.VERSION.SDK_INT >= 19 && map != null) map.onResume();
         refreshSession();
     }
 
@@ -130,18 +300,25 @@ public class FixedPositionActivity extends Activity implements RuntimePermission
     protected void onPause() {
         visible = false;
         cancelPending();
+        if (Build.VERSION.SDK_INT >= 19 && map != null) map.onPause();
         super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        if (map != null) {
+            ViewGroup parent = (ViewGroup) map.getParent();
+            if (parent != null) parent.removeView(map);
+            map.destroy();
+            map = null;
+        }
+        super.onDestroy();
     }
 
     void refreshSession() {
         boolean active = LocationService.isStarted();
-        long delay = selectedDelay();
-        if (active) delay = LocationService.getLocationThreadManager().getStopDelay();
         String action = getString(active ? R.string.mock_update : R.string.mock_start);
         if (!action.contentEquals(submit.getText())) submit.setText(action);
-        String timing = getString(R.string.mock_timer_value, delay == 0
-            ? getString(R.string.mock_timer_off) : minutesLabel(delay));
-        if (!timing.contentEquals(timer.getText())) timer.setText(timing);
+        submit.setEnabled(selection != null);
     }
 
     private long selectedDelay() {
@@ -212,40 +389,43 @@ public class FixedPositionActivity extends Activity implements RuntimePermission
         String command = phrase.toLowerCase(Locale.US).replaceFirst("[.!?]+$", "")
             .replaceAll("\\s+", " ");
         if (command.equals("keep it here") || command.equals("here") || command.equals("use my current location")) {
-            keepHere();
+            keepHere(true);
         } else if (command.equals(HOME) || command.equals("go home")) {
-            usePlace(HOME);
+            usePlace(HOME, true);
         } else if (command.equals(WORK) || command.equals("go to work")) {
-            usePlace(WORK);
+            usePlace(WORK, true);
         } else {
-            input.setText(phrase.replaceFirst("(?i)^(?:set (?:my )?location to|take me to)\\s+", ""));
-            submitLocation();
+            String address = phrase.replaceFirst("(?i)^(?:set (?:my )?location to|take me to)\\s+", "");
+            lookUp(address, this::startAt);
         }
     }
 
-    private void submitLocation() {
-        resolve(input.getText().toString(), this::startAt, input);
+    private void usePoint(LocPoint point, String label, boolean start) {
+        if (start) startAt(point, label);
+        else select(point, label, true);
     }
 
-    private void keepHere() {
+    private void keepHere(boolean start) {
         cancelPending();
         if (LocationService.isStarted()) {
             LocationThreadManager manager = LocationService.getLocationThreadManager();
             LocPoint current = manager.getCurrentLocPoint();
             if (current != null) {
-                manager.keepHere();
-                select(current);
-                SharedPrefs.putTripOrigin(this, current);
+                if (start) {
+                    manager.keepHere();
+                    SharedPrefs.putTripOrigin(this, current);
+                }
+                select(current, getString(R.string.mock_map_here), true);
                 return;
             }
         }
-        withLocationPermission(this::findDeviceLocation);
+        withLocationPermission(() -> findDeviceLocation(start));
     }
 
-    private void findDeviceLocation() {
+    private void findDeviceLocation(boolean start) {
         cancelPending();
         if (LocationService.isStarted()) {
-            keepHere();
+            keepHere(start);
             return;
         }
         if (checkCallingOrSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
@@ -260,15 +440,16 @@ public class FixedPositionActivity extends Activity implements RuntimePermission
                 if (isUsableFix(location) && (newest == null || location.getTime() > newest.getTime())) newest = location;
             }
             if (newest != null) {
-                startAt(new LocPoint(newest.getLatitude(), newest.getLongitude()));
+                usePoint(new LocPoint(newest.getLatitude(), newest.getLongitude()), getString(R.string.mock_map_here), start);
                 return;
             }
             fixListener = new LocationListener() {
                 @Override public void onLocationChanged(Location location) {
                     if (fixListener != this || !isUsableFix(location)) return;
                     clearLocationRequest();
-                    if (LocationService.isStarted()) keepHere();
-                    else startAt(new LocPoint(location.getLatitude(), location.getLongitude()));
+                    if (LocationService.isStarted()) keepHere(start);
+                    else usePoint(new LocPoint(location.getLatitude(), location.getLongitude()),
+                        getString(R.string.mock_map_here), start);
                 }
                 @Override public void onStatusChanged(String provider, int status, Bundle extras) {}
                 @Override public void onProviderEnabled(String provider) {}
@@ -342,11 +523,11 @@ public class FixedPositionActivity extends Activity implements RuntimePermission
         return null;
     }
 
-    private void usePlace(String place) {
+    private void usePlace(String place, boolean start) {
         cancelPending();
         LocPoint point = getPlace(place);
         if (point == null) editPlace(place);
-        else startAt(point);
+        else usePoint(point, placeLabel(place), start);
     }
 
     private void editPlace(String place) {
@@ -356,7 +537,8 @@ public class FixedPositionActivity extends Activity implements RuntimePermission
         address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS);
         address.setHint(R.string.mock_edit_place_hint);
         LocPoint previous = getPlace(place);
-        address.setText(previous == null ? input.getText() : previous.toString());
+        LocPoint candidate = previous == null ? selection : previous;
+        if (candidate != null) address.setText(candidate.toString());
         address.selectAll();
         AlertDialog editor = new AlertDialog.Builder(this).setTitle(getString(R.string.mock_edit_place, placeLabel(place)))
             .setView(address).setPositiveButton(R.string.mock_save, null)
@@ -369,27 +551,61 @@ public class FixedPositionActivity extends Activity implements RuntimePermission
         editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String query = address.getText().toString();
             editor.dismiss();
-            resolve(query, point -> {
+            lookUp(query, (point, label) -> {
                 places.edit().putString(place, point.toString()).commit();
                 message(getString(R.string.mock_saved, placeLabel(place)));
-            }, null);
+            });
         });
     }
 
-    private interface PointAction { void use(LocPoint point); }
+    private interface PointAction { void use(LocPoint point, String label); }
 
-    private void resolve(String value, PointAction action, EditText field) {
+    void importGoogleMap(String value) {
+        if (GoogleMapLinks.inText(value) == null) {
+            message(R.string.mock_google_invalid);
+            return;
+        }
+        lookUp(value, (point, label) -> select(point, label, true));
+    }
+
+    private void lookUp(String value, PointAction action) {
         cancelPending();
+        Uri googleLink = GoogleMapLinks.inText(value);
+        if (googleLink == null) {
+            resolve(value, action);
+            return;
+        }
+        int version = lookupVersion;
+        message(R.string.mock_searching);
+        new Thread(() -> {
+            try {
+                Uri link = GoogleMapLinks.expand(googleLink);
+                LocPoint point = GoogleMapLinks.coordinates(link);
+                String address = point == null ? GoogleMapLinks.address(link) : null;
+                main.post(() -> {
+                    if (!visible || lookupVersion != version || isFinishing()) return;
+                    if (point != null) action.use(point, null);
+                    else if (address != null) resolve(address, action);
+                    else message(R.string.mock_google_invalid);
+                });
+            } catch (IOException | RuntimeException error) {
+                main.post(() -> {
+                    if (visible && lookupVersion == version) message(R.string.mock_google_invalid);
+                });
+            }
+        }, "GoogleMapLink").start();
+    }
+
+    private void resolve(String value, PointAction action) {
         String query = value.trim();
         LocPoint point = parsePoint(query);
         if (point != null) {
-            action.use(point);
+            action.use(point, null);
             return;
         }
         if (query.length() == 0 || query.matches(COORDINATE_PAIR)) {
             int error = query.length() == 0 ? R.string.mock_address_empty : R.string.mock_invalid_coords;
-            if (field != null) field.setError(getString(error));
-            else message(error);
+            message(error);
             return;
         }
         if (Build.VERSION.SDK_INT < 9 || !Geocoder.isPresent()) {
@@ -447,22 +663,33 @@ public class FixedPositionActivity extends Activity implements RuntimePermission
         }
         new AlertDialog.Builder(this).setTitle(R.string.mock_address_title)
             .setItems(labels.toArray(new String[0]), (dialog, index) -> {
-                if (visible && lookupVersion == version) action.use(points.get(index));
+                if (visible && lookupVersion == version) action.use(points.get(index), labels.get(index));
             }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
     private LocPoint parsePoint(String value) {
+        if (value == null) return null;
         try { return new LocPoint(value); }
         catch (NumberFormatException error) { return null; }
     }
 
-    private void select(LocPoint point) {
-        input.setText(point.toString());
-        input.setSelection(input.length());
+    private void select(LocPoint point, String label, boolean focus) {
+        selection = point;
+        selectionLabel = label;
+        selectionTitle.setText(point == null ? getString(R.string.mock_map_pick)
+            : label == null ? getString(R.string.mock_map_pin) : label);
+        selectionCaption.setText(point == null ? getString(R.string.mock_map_help)
+            : String.format(Locale.US, "%.5f, %.5f", point.getLatitude(), point.getLongitude()));
+        if (Build.VERSION.SDK_INT >= 19 && map != null && point != null) map.showPin(point, focus);
+        refreshSession();
     }
 
-    private void startAt(LocPoint point) {
-        select(point);
+    LocPoint selectedPoint() {
+        return selection;
+    }
+
+    private void startAt(LocPoint point, String label) {
+        select(point, label, false);
         if (!canMock()) {
             new AlertDialog.Builder(this).setTitle(R.string.mock_setup_title).setMessage(R.string.mock_setup_message)
                 .setNegativeButton(android.R.string.cancel, null)

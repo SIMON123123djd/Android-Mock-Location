@@ -4,9 +4,9 @@
         <item name="android:fontFamily">sans-serif</item>
         <item name="android:colorAccent">@color/mock_primary</item>
         <item name="android:colorPrimary">@color/mock_canvas</item>
-        <item name="android:colorPrimaryDark">@color/mock_idle</item>
+        <item name="android:colorPrimaryDark">#D4D8DC</item>
         <item name="android:windowBackground">@color/mock_canvas</item>
-        <item name="android:navigationBarColor">@color/mock_idle</item>
+        <item name="android:navigationBarColor">@color/mock_canvas</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:actionBarStyle">@style/mock_main_action_bar</item>
     </style>

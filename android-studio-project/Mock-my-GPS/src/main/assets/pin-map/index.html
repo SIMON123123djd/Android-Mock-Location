@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: https://tile.openstreetmap.org">
+  <title>Pick a location</title>
+  <link rel="stylesheet" href="leaflet.css">
+  <link rel="stylesheet" href="map.css">
+  <script defer src="leaflet.js"></script>
+  <script defer src="map.js"></script>
+</head>
+<body>
+  <main id="map" aria-label="Interactive street map"></main>
+  <p id="offline" role="status" hidden>Street tiles are unavailable. Search or enter coordinates to place a pin.</p>
+</body>
+</html>

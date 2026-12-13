@@ -37,7 +37,7 @@ import java.util.ArrayList;
 public class AospMainActivity extends ActivityGroup implements RuntimePermissionsRequester, RuntimePermissions.RuntimePermissionsListener {
     private static final int REQUEST_VOICE = 701;
     private TabHost tabHost;
-    private View statusPanel;
+    private View statusDot;
     private TextView statusTitle;
     private TextView statusDetail;
     private View stopButton;
@@ -46,6 +46,7 @@ public class AospMainActivity extends ActivityGroup implements RuntimePermission
     private RuntimePermissionsListener permissionTarget;
     private final Handler handler = new Handler();
     private Intent pendingVoice;
+    private String pendingMapLink;
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
             renderStatus();
@@ -64,14 +65,14 @@ public class AospMainActivity extends ActivityGroup implements RuntimePermission
 
         tabHost = (TabHost) findViewById(android.R.id.tabhost);
         tabHost.setup(getLocalActivityManager());
-        statusPanel = findViewById(R.id.mock_status_panel);
+        statusDot = findViewById(R.id.mock_status_dot);
         statusTitle = (TextView) findViewById(R.id.mock_status_title);
         statusDetail = (TextView) findViewById(R.id.mock_status_detail);
         stopButton = findViewById(R.id.mock_status_stop);
         if (Build.VERSION.SDK_INT >= 14) ((android.widget.Button) stopButton).setAllCaps(false);
         statusBackground = new GradientDrawable();
-        statusBackground.setCornerRadius(dp(22));
-        statusPanel.setBackgroundDrawable(statusBackground);
+        statusBackground.setShape(GradientDrawable.OVAL);
+        statusDot.setBackgroundDrawable(statusBackground);
         if (Build.VERSION.SDK_INT >= 19) {
             statusTitle.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         }
@@ -85,12 +86,12 @@ public class AospMainActivity extends ActivityGroup implements RuntimePermission
         String tab_1_tag = getString(R.string.MainActivity_tab_1_tag);
         String tab_2_tag = getString(R.string.MainActivity_tab_2_tag);
 
-        String tab_1_label = getString(R.string.MainActivity_tab_1_label);
-        String tab_2_label = getString(R.string.MainActivity_tab_2_label);
+        String tab_1_label = getString(R.string.mock_map_tab);
+        String tab_2_label = getString(R.string.mock_map_trip);
 
         tabHost.addTab(tabHost.newTabSpec(tab_1_tag).setIndicator(tabIndicator(tab_1_label)).setContent(new Intent(this, FixedPositionActivity.class)));
         tabHost.addTab(tabHost.newTabSpec(tab_2_tag).setIndicator(tabIndicator(tab_2_label)).setContent(new Intent(this, TripSimulationActivity.class)));
-        tabHost.getTabWidget().setPadding(dp(22), 0, dp(22), 0);
+        tabHost.getTabWidget().setPadding(dp(16), 0, dp(16), 0);
         if (Build.VERSION.SDK_INT >= 8) {
             tabHost.getTabWidget().setStripEnabled(false);
             tabHost.getTabWidget().setDividerDrawable(null);
@@ -107,8 +108,9 @@ public class AospMainActivity extends ActivityGroup implements RuntimePermission
             tabHost.setCurrentTabByTag(currentTabTag);
         }
 
+        acceptSharedMap(intent);
         showToast(intent);
-        requestPermissions();
+        if (pendingMapLink == null) requestPermissions();
     }
 
     @Override
@@ -117,6 +119,7 @@ public class AospMainActivity extends ActivityGroup implements RuntimePermission
         handler.removeCallbacks(refresh);
         refresh.run();
         deliverVoiceResult();
+        deliverSharedMap();
     }
 
     @Override
@@ -131,7 +134,28 @@ public class AospMainActivity extends ActivityGroup implements RuntimePermission
         setIntent(intent);
         String tag = getCurrentTabTag(intent);
         if (tag != null) tabHost.setCurrentTabByTag(tag);
+        acceptSharedMap(intent);
+        deliverSharedMap();
         showToast(intent);
+    }
+
+    private void acceptSharedMap(Intent intent) {
+        if (!Intent.ACTION_SEND.equals(intent.getAction())) return;
+        CharSequence value = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        if (value == null) return;
+        pendingMapLink = value.toString();
+        tabHost.setCurrentTab(0);
+    }
+
+    private void deliverSharedMap() {
+        if (pendingMapLink == null || !(getCurrentActivity() instanceof FixedPositionActivity)) return;
+        String link = pendingMapLink;
+        pendingMapLink = null;
+        handler.post(() -> {
+            if (getCurrentActivity() instanceof FixedPositionActivity) {
+                ((FixedPositionActivity) getCurrentActivity()).importGoogleMap(link);
+            }
+        });
     }
 
     private int dp(int value) {
@@ -160,7 +184,8 @@ public class AospMainActivity extends ActivityGroup implements RuntimePermission
             showingActive = active;
             statusTitle.setText(active ? R.string.mock_on : R.string.mock_off);
             statusBackground.setColor(getResources().getColor(active ? R.color.mock_active : R.color.mock_idle));
-            statusPanel.invalidate();
+            statusDot.invalidate();
+            statusDetail.setVisibility(active ? View.VISIBLE : View.GONE);
             stopButton.setVisibility(active ? View.VISIBLE : View.GONE);
         }
         CharSequence detail = getText(active ? R.string.mock_active_detail : R.string.mock_idle_detail);
@@ -311,7 +336,9 @@ public class AospMainActivity extends ActivityGroup implements RuntimePermission
         }
         else {
             // FixedPositionActivity
-            origin_view = (TextView) current_tab.findViewById(R.id.input_fixed_position);
+            if (getCurrentActivity() instanceof FixedPositionActivity) {
+                origin = ((FixedPositionActivity) getCurrentActivity()).selectedPoint();
+            }
         }
 
         if (origin_view != null) {

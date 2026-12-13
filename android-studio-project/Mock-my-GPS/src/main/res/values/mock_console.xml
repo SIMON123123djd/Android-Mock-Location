@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="mock_canvas">#F3F1FC</color>
-    <color name="mock_ink">#211C38</color>
-    <color name="mock_muted">#5A536D</color>
-    <color name="mock_primary">#4B2C94</color>
-    <color name="mock_active">#08664E</color>
-    <color name="mock_idle">#352959</color>
-    <color name="mock_surface">#FFFFFF</color>
-    <color name="mock_outline">#C8C0E3</color>
+    <color name="mock_canvas">#E5E7EA</color>
+    <color name="mock_ink">#242B32</color>
+    <color name="mock_muted">#505C66</color>
+    <color name="mock_primary">#324552</color>
+    <color name="mock_active">#246650</color>
+    <color name="mock_idle">#626B73</color>
+    <color name="mock_surface">#F4F5F6</color>
+    <color name="mock_outline">#C4C9CD</color>
     <string name="mock_on">Mock location is on</string>
     <string name="mock_off">Mock location is off</string>
     <string name="mock_starting">Starting mock location</string>
@@ -58,6 +58,29 @@
     <string name="mock_timer_custom">Custom duration</string>
     <string name="mock_timer_minutes">Minutes</string>
     <string name="mock_timer_invalid">Enter a whole number from 1 to 10,080 minutes.</string>
+    <string name="mock_map_tab">Map</string>
+    <string name="mock_map_trip">Trip</string>
+    <string name="mock_map_search">Search address or link</string>
+    <string name="mock_map_search_hint">Address, coordinates, or Google Maps link</string>
+    <string name="mock_map_find">Find</string>
+    <string name="mock_map_more">More</string>
+    <string name="mock_map_here">Here</string>
+    <string name="mock_map_places">Places</string>
+    <string name="mock_map_pick">Choose a spot</string>
+    <string name="mock_map_pin">Dropped pin</string>
+    <string name="mock_map_help">Tap a street or search for an address.</string>
+    <string name="mock_map_fallback">Use Search to choose an address, coordinates, or a Google Maps link.</string>
+    <string name="mock_map_stop_short">Stop</string>
+    <string name="mock_map_minus">−</string>
+    <string name="mock_map_plus">+</string>
+    <string name="mock_map_zoom_out">Zoom out</string>
+    <string name="mock_map_zoom_in">Zoom in</string>
+    <string name="mock_google_open">Open in Google Maps</string>
+    <string name="mock_google_invalid">Could not read a place from that Google Maps link. Try the address or coordinates.</string>
+    <string name="mock_map_no_browser">No app is available to open this link.</string>
+    <style name="MockQuietButton" parent="MockConsoleButton">
+        <item name="android:background">@drawable/mock_quiet_button</item>
+    </style>
     <style name="MockConsoleButton" parent="@android:style/Widget.Button">
         <item name="android:background">@drawable/mock_secondary_button</item>
         <item name="android:textColor">@color/mock_ink</item>
@@ -68,7 +91,7 @@
     </style>
     <style name="MockConsolePrimary" parent="MockConsoleButton">
         <item name="android:background">@drawable/mock_primary_button</item>
-        <item name="android:textColor">@android:color/white</item>
+        <item name="android:textColor">@color/mock_primary_text</item>
         <item name="android:textStyle">bold</item>
         <item name="android:minHeight">54dp</item>
     </style>
