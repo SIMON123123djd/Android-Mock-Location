@@ -467,6 +467,12 @@ public final class SharedPrefs {
 
     // --------------------------------------------------------------------------------------------- getTripOrigin()
 
+    public static boolean hasTripOrigin(Context context) {
+        SharedPreferences prefs = getSharedPreferences(context);
+        return prefs.contains(context.getString(R.string.pref_trip_origin_lat))
+            && prefs.contains(context.getString(R.string.pref_trip_origin_lon));
+    }
+
     public static LocPoint getTripOrigin(Context context) {
         SharedPreferences sharedPreferences = getSharedPreferences(context);
         return getTripOrigin(sharedPreferences, context);

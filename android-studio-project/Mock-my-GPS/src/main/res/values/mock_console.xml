@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="mock_canvas">#F3F1FC</color>
+    <color name="mock_ink">#211C38</color>
+    <color name="mock_muted">#5A536D</color>
+    <color name="mock_primary">#4B2C94</color>
+    <color name="mock_active">#08664E</color>
+    <color name="mock_idle">#352959</color>
+    <color name="mock_surface">#FFFFFF</color>
+    <color name="mock_outline">#C8C0E3</color>
+    <string name="mock_on">Mock location is on</string>
+    <string name="mock_off">Mock location is off</string>
+    <string name="mock_starting">Starting mock location</string>
+    <string name="mock_idle_detail">Apps can receive your device location.</string>
+    <string name="mock_active_detail">Apps can receive your selected location.</string>
+    <string name="mock_channel">Mock location status</string>
+    <string name="mock_notification_detail">Tap to open the location controls.</string>
+    <string name="mock_stop">Stop mocking</string>
+    <string name="mock_trip_invalid">Enter valid trip coordinates and a duration greater than zero.</string>
+    <string name="mock_start">Start mocking</string>
+    <string name="mock_update">Update location</string>
+    <string name="mock_place">Choose a location</string>
+    <string name="mock_hint">Street address or latitude, longitude</string>
+    <string name="mock_voice">Speak</string>
+    <string name="mock_voice_prompt">Say an address, “home,” “work,” or “keep it here”</string>
+    <string name="mock_voice_unavailable">Speech recognition is unavailable. You can still enter an address.</string>
+    <string name="mock_voice_empty">No speech was recognized. Try again or enter an address.</string>
+    <string name="mock_here">Keep it here</string>
+    <string name="mock_home">Home</string>
+    <string name="mock_work">Work</string>
+    <string name="mock_saved_places">Saved places</string>
+    <string name="mock_edit_places">Edit Home and Work</string>
+    <string name="mock_edit_place">Set %1$s</string>
+    <string name="mock_edit_place_hint">Street address or latitude, longitude</string>
+    <string name="mock_saved">Saved %1$s</string>
+    <string name="mock_save">Save</string>
+    <string name="mock_remove">Clear</string>
+    <string name="mock_address_title">Choose an address</string>
+    <string name="mock_address_empty">Enter an address with a city or postal code, or enter coordinates.</string>
+    <string name="mock_address_none">No matches. Add a city or postal code and try again.</string>
+    <string name="mock_address_unavailable">Address lookup is unavailable. You can enter coordinates.</string>
+    <string name="mock_invalid_coords">Latitude must be −90 to 90 and longitude −180 to 180.</string>
+    <string name="mock_searching">Looking up address…</string>
+    <string name="mock_finding_here">Getting your device location…</string>
+    <string name="mock_here_unavailable">No current device location. Turn on location and try again outdoors.</string>
+    <string name="mock_location_permission">Allow precise location to use your device position and start mocking.</string>
+    <string name="mock_provider_error">Mock location could not run. Check the mock location app in Developer options and try again.</string>
+    <string name="mock_setup_title">Select your mock location app</string>
+    <string name="mock_setup_message">In Developer options, open Select mock location app and choose this app. Then return here and start mocking.</string>
+    <string name="mock_open_settings">Developer options</string>
+    <string name="mock_timer">Auto-stop</string>
+    <string name="mock_timer_off">Manually</string>
+    <string name="mock_timer_manual">Stop manually</string>
+    <string name="mock_timer_remaining">Stops in %1$s</string>
+    <string name="mock_timer_after_trip">Stops %1$s after arrival</string>
+    <string name="mock_timer_duration">%1$d min</string>
+    <string name="mock_timer_value">Auto-stop · %1$s</string>
+    <string name="mock_timer_custom">Custom duration</string>
+    <string name="mock_timer_minutes">Minutes</string>
+    <string name="mock_timer_invalid">Enter a whole number from 1 to 10,080 minutes.</string>
+    <style name="MockConsoleButton" parent="@android:style/Widget.Button">
+        <item name="android:background">@drawable/mock_secondary_button</item>
+        <item name="android:textColor">@color/mock_ink</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">12dp</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+    <style name="MockConsolePrimary" parent="MockConsoleButton">
+        <item name="android:background">@drawable/mock_primary_button</item>
+        <item name="android:textColor">@android:color/white</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:minHeight">54dp</item>
+    </style>
+</resources>

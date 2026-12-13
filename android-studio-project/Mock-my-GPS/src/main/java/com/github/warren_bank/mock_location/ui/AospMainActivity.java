@@ -17,6 +17,13 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.SystemClock;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.widget.FrameLayout;
+import com.github.warren_bank.mock_location.service.looper.LocationThreadManager;
+import java.util.Locale;
 import android.text.TextUtils;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -28,7 +35,23 @@ import android.widget.Toast;
 import java.util.ArrayList;
 
 public class AospMainActivity extends ActivityGroup implements RuntimePermissionsRequester, RuntimePermissions.RuntimePermissionsListener {
+    private static final int REQUEST_VOICE = 701;
     private TabHost tabHost;
+    private View statusPanel;
+    private TextView statusTitle;
+    private TextView statusDetail;
+    private View stopButton;
+    private GradientDrawable statusBackground;
+    private Boolean showingActive;
+    private RuntimePermissionsListener permissionTarget;
+    private final Handler handler = new Handler();
+    private Intent pendingVoice;
+    private final Runnable refresh = new Runnable() {
+        @Override public void run() {
+            renderStatus();
+            handler.postDelayed(this, 500);
+        }
+    };
 
     // =============================================================================================
     // Lifecycle Events:
@@ -41,6 +64,23 @@ public class AospMainActivity extends ActivityGroup implements RuntimePermission
 
         tabHost = (TabHost) findViewById(android.R.id.tabhost);
         tabHost.setup(getLocalActivityManager());
+        statusPanel = findViewById(R.id.mock_status_panel);
+        statusTitle = (TextView) findViewById(R.id.mock_status_title);
+        statusDetail = (TextView) findViewById(R.id.mock_status_detail);
+        stopButton = findViewById(R.id.mock_status_stop);
+        if (Build.VERSION.SDK_INT >= 14) ((android.widget.Button) stopButton).setAllCaps(false);
+        statusBackground = new GradientDrawable();
+        statusBackground.setCornerRadius(dp(22));
+        statusPanel.setBackgroundDrawable(statusBackground);
+        if (Build.VERSION.SDK_INT >= 19) {
+            statusTitle.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        }
+        stopButton.setOnClickListener(v -> {
+            if (getCurrentActivity() instanceof FixedPositionActivity) {
+                ((FixedPositionActivity) getCurrentActivity()).cancelPending();
+            }
+            LocationService.doStop(this, true);
+        });
 
         String tab_1_tag = getString(R.string.MainActivity_tab_1_tag);
         String tab_2_tag = getString(R.string.MainActivity_tab_2_tag);
@@ -48,8 +88,15 @@ public class AospMainActivity extends ActivityGroup implements RuntimePermission
         String tab_1_label = getString(R.string.MainActivity_tab_1_label);
         String tab_2_label = getString(R.string.MainActivity_tab_2_label);
 
-        tabHost.addTab(tabHost.newTabSpec(tab_1_tag).setIndicator(tab_1_label).setContent(new Intent(this, FixedPositionActivity.class)));
-        tabHost.addTab(tabHost.newTabSpec(tab_2_tag).setIndicator(tab_2_label).setContent(new Intent(this, TripSimulationActivity.class)));
+        tabHost.addTab(tabHost.newTabSpec(tab_1_tag).setIndicator(tabIndicator(tab_1_label)).setContent(new Intent(this, FixedPositionActivity.class)));
+        tabHost.addTab(tabHost.newTabSpec(tab_2_tag).setIndicator(tabIndicator(tab_2_label)).setContent(new Intent(this, TripSimulationActivity.class)));
+        tabHost.getTabWidget().setPadding(dp(22), 0, dp(22), 0);
+        if (Build.VERSION.SDK_INT >= 8) {
+            tabHost.getTabWidget().setStripEnabled(false);
+            tabHost.getTabWidget().setDividerDrawable(null);
+        }
+        tabHost.setOnTabChangedListener(tag -> renderStatus());
+        renderStatus();
 
         final Intent intent = getIntent();
         if (intent == null)
@@ -62,6 +109,99 @@ public class AospMainActivity extends ActivityGroup implements RuntimePermission
 
         showToast(intent);
         requestPermissions();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        handler.removeCallbacks(refresh);
+        refresh.run();
+        deliverVoiceResult();
+    }
+
+    @Override
+    protected void onPause() {
+        handler.removeCallbacks(refresh);
+        super.onPause();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String tag = getCurrentTabTag(intent);
+        if (tag != null) tabHost.setCurrentTabByTag(tag);
+        showToast(intent);
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private View tabIndicator(String label) {
+        FrameLayout container = new FrameLayout(this);
+        TextView text = new TextView(this);
+        text.setText(label);
+        text.setTextColor(getResources().getColor(R.color.mock_ink));
+        text.setTextSize(15);
+        text.setGravity(Gravity.CENTER);
+        text.setMinHeight(dp(48));
+        text.setPadding(dp(8), dp(4), dp(8), dp(4));
+        text.setBackgroundResource(R.drawable.mock_tab);
+        text.setDuplicateParentStateEnabled(true);
+        container.addView(text, new FrameLayout.LayoutParams(-1, -2));
+        return container;
+    }
+
+    private void renderStatus() {
+        boolean active = LocationService.isStarted();
+        LocationThreadManager session = LocationService.getLocationThreadManager();
+        if (showingActive == null || showingActive != active) {
+            showingActive = active;
+            statusTitle.setText(active ? R.string.mock_on : R.string.mock_off);
+            statusBackground.setColor(getResources().getColor(active ? R.color.mock_active : R.color.mock_idle));
+            statusPanel.invalidate();
+            stopButton.setVisibility(active ? View.VISIBLE : View.GONE);
+        }
+        CharSequence detail = getText(active ? R.string.mock_active_detail : R.string.mock_idle_detail);
+        if (active && session != null) {
+            LocPoint point = session.getCurrentLocPoint();
+            if (point != null) {
+                detail = String.format(Locale.US, "%.5f, %.5f", point.getLatitude(), point.getLongitude());
+            }
+            long deadline = session.getDeadline();
+            if (deadline > 0) {
+                long seconds = Math.max(0, (deadline - SystemClock.elapsedRealtime() + 999) / 1000);
+                String remaining = seconds >= 3600
+                    ? String.format(Locale.US, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+                    : String.format(Locale.US, "%d:%02d", seconds / 60, seconds % 60);
+                detail += "  ·  " + getString(R.string.mock_timer_remaining, remaining);
+            } else if (session.isFlyMode() && session.getStopDelay() > 0) {
+                long minutes = Math.max(1, (session.getStopDelay() + 59_999) / 60_000);
+                detail += "  ·  " + getString(R.string.mock_timer_after_trip, getString(R.string.mock_timer_duration, minutes));
+            }
+        }
+        if (!TextUtils.equals(detail, statusDetail.getText())) statusDetail.setText(detail);
+        if (getCurrentActivity() instanceof FixedPositionActivity) {
+            ((FixedPositionActivity) getCurrentActivity()).refreshSession();
+        } else if (getCurrentActivity() instanceof TripSimulationActivity) {
+            ((TripSimulationActivity) getCurrentActivity()).refreshSession();
+        }
+    }
+
+    void launchVoice(Intent intent) {
+        startActivityForResult(intent, REQUEST_VOICE);
+    }
+
+    private void deliverVoiceResult() {
+        if (pendingVoice == null || !(getCurrentActivity() instanceof FixedPositionActivity)) return;
+        Intent data = pendingVoice;
+        pendingVoice = null;
+        handler.post(() -> {
+            if (getCurrentActivity() instanceof FixedPositionActivity) {
+                ((FixedPositionActivity) getCurrentActivity()).onVoiceResult(RESULT_OK, data);
+            }
+        });
     }
 
     private String getCurrentTabTag(Intent intent) {
@@ -90,7 +230,7 @@ public class AospMainActivity extends ActivityGroup implements RuntimePermission
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
-        if (Build.VERSION.SDK_INT >= 11) {
+        if (Build.VERSION.SDK_INT >= 11 && getActionBar() != null) {
             getActionBar().setDisplayShowHomeEnabled(false);
         }
 
@@ -244,11 +384,20 @@ public class AospMainActivity extends ActivityGroup implements RuntimePermission
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         RuntimePermissions.onRequestPermissionsResult(/* activity */ AospMainActivity.this, /* listener */ AospMainActivity.this, requestCode, permissions, grantResults);
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_VOICE) {
+            if (resultCode == RESULT_OK) {
+                pendingVoice = data == null ? new Intent() : data;
+                deliverVoiceResult();
+            }
+            return;
+        }
         RuntimePermissions.onActivityResult(/* activity */ AospMainActivity.this, /* listener */ AospMainActivity.this, requestCode, resultCode, data);
     }
 
@@ -257,6 +406,8 @@ public class AospMainActivity extends ActivityGroup implements RuntimePermission
     // =============================================================================================
 
     public void requestRuntimePermissions() {
+        if (!(getCurrentActivity() instanceof RuntimePermissionsListener)) return;
+        permissionTarget = (RuntimePermissionsListener) getCurrentActivity();
         RuntimePermissions.requestPermissions(/* activity */ AospMainActivity.this, /* listener */ AospMainActivity.this);
     }
 
@@ -265,11 +416,18 @@ public class AospMainActivity extends ActivityGroup implements RuntimePermission
     // =============================================================================================
 
     public void onPermissionsGranted() {
-        RuntimePermissionsListener listener = (RuntimePermissionsListener) getCurrentActivity();
-        listener.doStart();
+        RuntimePermissionsListener listener = permissionTarget;
+        permissionTarget = null;
+        if (listener != null && listener == getCurrentActivity()) listener.doStart();
     }
 
     public void onPermissionsDenied(String[] permissions) {
+        RuntimePermissionsListener listener = permissionTarget;
+        permissionTarget = null;
+        if (listener instanceof FixedPositionActivity) {
+            ((FixedPositionActivity) listener).onPermissionDenied();
+            return;
+        }
         String text = "The following list contains required permissions that are not yet granted:\n  " + TextUtils.join("\n  ", permissions);
         Toast.makeText(AospMainActivity.this, text, Toast.LENGTH_LONG).show();
     }

@@ -59,7 +59,7 @@ public class GeoPointParserUtil {
 
     private static Map<String, String> getQueryParameters(String query) {
         final LinkedHashMap<String, String> map = new LinkedHashMap<String, String>();
-        if ((query != null) && !query.isEmpty()) {
+        if ((query != null) && query.length() != 0) {
             String[] params = query.split("[&/]");
             for (String p : params) {
                 String[] keyValue = p.split("=");

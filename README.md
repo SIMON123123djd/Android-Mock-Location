@@ -2,6 +2,16 @@
 
 Android app that mocks the GPS and Network location providers.
 
+#### Set and hold a location
+
+- In Android Developer options, select **Mock my GPS** under **Select mock location app**. Allow precise location and notifications when Android asks.
+- Enter a street address (include the city or postal code) or latitude and longitude. Tap **Start mocking**, then select the matching address if prompted.
+- Tap **Speak** and say an address, **Home**, **Work**, or **Keep it here**. Use **Edit Home and Work** to save those places. **Keep it here** freezes the current mock point during a session, or uses a fresh device fix when mocking is off.
+- The app and its ongoing Android notification show when mocking is active. Choose **Stop mocking** in either place, or pick an **Auto-stop** duration. A timed or manual stop ends the session until you explicitly start again.
+- Active sessions continue when the screen closes or the app is swiped away, and the app restores the session if Android restarts its foreground service. A device reboot or Android force stop ends the session.
+
+Speech and address lookup depend on the device's Android speech and geocoding services. Coordinates and saved places work without address lookup.
+
 #### Screenshots
 
 ![Mock-my-GPS](./etc/screenshots/1-mainactivity-tab1-fixed-position.png)

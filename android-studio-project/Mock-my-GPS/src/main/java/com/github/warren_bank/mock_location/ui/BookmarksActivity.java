@@ -294,7 +294,7 @@ public class BookmarksActivity extends Activity {
                 final boolean same_title    = isAdd ? false : new_title.equals(listItem.title);
                 final boolean same_location = isAdd ? false : new_location.equals(listItem.toPoint().toString());
 
-                if (new_title.isEmpty() || new_location.isEmpty()) {
+                if (new_title.length() == 0 || new_location.length() == 0) {
                     Toast.makeText(BookmarksActivity.this, getString(R.string.error_missing_required_value), Toast.LENGTH_SHORT).show();
                     return;
                 }

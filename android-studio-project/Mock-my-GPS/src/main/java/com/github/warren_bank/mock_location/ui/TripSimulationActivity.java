@@ -183,10 +183,14 @@ public class TripSimulationActivity extends Activity implements RuntimePermissio
             label_trip_destination.setVisibility(View.VISIBLE);
         }
 
-        if (LocationService.isStarted())
-            button_toggle_state.setText(R.string.label_button_stop);
+        refreshSession();
+    }
 
-        button_update.setVisibility(View.GONE);
+    void refreshSession() {
+        boolean active = LocationService.isStarted();
+        String label = getString(active ? R.string.label_button_stop : R.string.label_button_start);
+        if (!label.contentEquals(button_toggle_state.getText())) button_toggle_state.setText(label);
+        if (!active) button_update.setVisibility(View.GONE);
     }
 
     private void checkDiff() {
@@ -212,16 +216,24 @@ public class TripSimulationActivity extends Activity implements RuntimePermissio
     // =============================================================================================
 
     public void doStart() {
-        String trip_origin              = input_trip_origin.getText().toString();
-        LocPoint modifiedLocOrigin      = new LocPoint(trip_origin);
-
-        String trip_destination         = input_trip_destination.getText().toString();
-        LocPoint modifiedLocDestination = new LocPoint(trip_destination);
-
-        String trip_duration            = input_trip_duration.getText().toString();
-        int modifiedTripDuration        = Integer.parseInt(trip_duration, 10);
-
-        LocationService.doStart(TripSimulationActivity.this, true, modifiedLocOrigin, modifiedLocDestination, modifiedTripDuration);
+        LocPoint modifiedLocOrigin;
+        LocPoint modifiedLocDestination;
+        int modifiedTripDuration;
+        try {
+            modifiedLocOrigin = new LocPoint(input_trip_origin.getText().toString());
+            modifiedLocDestination = new LocPoint(input_trip_destination.getText().toString());
+            modifiedTripDuration = Integer.parseInt(input_trip_duration.getText().toString(), 10);
+            if (modifiedTripDuration <= 0) throw new NumberFormatException();
+        } catch (NumberFormatException error) {
+            android.widget.Toast.makeText(this, R.string.mock_trip_invalid, android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            LocationService.doStart(this, true, modifiedLocOrigin, modifiedLocDestination, modifiedTripDuration);
+        } catch (RuntimeException error) {
+            android.widget.Toast.makeText(this, R.string.mock_provider_error, android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
 
         short mask;
 

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="mock_main_theme" parent="@android:style/Theme.Material.Light">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:colorAccent">@color/mock_primary</item>
+        <item name="android:colorPrimary">@color/mock_canvas</item>
+        <item name="android:colorPrimaryDark">@color/mock_idle</item>
+        <item name="android:windowBackground">@color/mock_canvas</item>
+        <item name="android:navigationBarColor">@color/mock_idle</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:actionBarStyle">@style/mock_main_action_bar</item>
+    </style>
+    <style name="mock_main_action_bar" parent="@android:style/Widget.Material.Light.ActionBar.Solid">
+        <item name="android:background">@color/mock_canvas</item>
+        <item name="android:elevation">0dp</item>
+    </style>
+</resources>

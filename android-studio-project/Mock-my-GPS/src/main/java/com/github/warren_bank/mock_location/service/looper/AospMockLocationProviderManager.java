@@ -27,6 +27,9 @@ public class AospMockLocationProviderManager {
             startMockingLocationFused(context);
         }
 
+        if (mockNetwork == null && mockGps == null && mockFused == null) {
+            throw new SecurityException("No Android mock provider could start");
+        }
         nlpManager = new UnifiedNlpManager(context);
     }
 
@@ -70,35 +73,21 @@ public class AospMockLocationProviderManager {
      * @param lon longitude
      */
     protected static void exec(double lat, double lon) {
-        if (mockNetwork != null) {
-            try {
-                mockNetwork.pushLocation(lat, lon);
-            }
-            catch (Exception e) {
-             // stopMockingLocationNetwork();
-            }
-        }
+        boolean published = push(mockNetwork, lat, lon);
+        published = push(mockGps, lat, lon) || published;
+        published = push(mockFused, lat, lon) || published;
+        if (!published) throw new IllegalStateException("No Android mock provider accepted the location");
 
-        if (mockGps != null) {
-            try {
-                mockGps.pushLocation(lat, lon);
-            }
-            catch (Exception e) {
-             // stopMockingLocationGps();
-            }
-        }
+        if (nlpManager != null) nlpManager.update(lat, lon);
+    }
 
-        if (mockFused != null) {
-            try {
-                mockFused.pushLocation(lat, lon);
-            }
-            catch (Exception e) {
-             // stopMockingLocationFused();
-            }
-        }
-
-        if (nlpManager != null) {
-            nlpManager.update(lat, lon);
+    private static boolean push(MockLocationProvider provider, double latitude, double longitude) {
+        if (provider == null) return false;
+        try {
+            provider.pushLocation(latitude, longitude);
+            return true;
+        } catch (RuntimeException error) {
+            return false;
         }
     }
 
@@ -110,7 +99,10 @@ public class AospMockLocationProviderManager {
         stopMockingLocationGps();
         stopMockingLocationFused();
 
-        nlpManager = null;
+        if (nlpManager != null) {
+            nlpManager.close();
+            nlpManager = null;
+        }
     }
 
     private static void stopMockingLocationNetwork() {

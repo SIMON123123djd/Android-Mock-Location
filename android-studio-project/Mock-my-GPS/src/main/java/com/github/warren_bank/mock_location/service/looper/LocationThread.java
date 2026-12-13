@@ -1,78 +1,36 @@
 package com.github.warren_bank.mock_location.service.looper;
 
-// copied from:
-//   https://github.com/xiangtailiang/FakeGPS/blob/V1.1/app/src/main/java/com/github/fakegps/LocationThread.java
-
-import com.github.warren_bank.mock_location.data_model.LocPoint;
-
-import android.content.Context;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Process;
 
-public class LocationThread extends HandlerThread {
-    private Context mContext;
-    private LocationThreadManager mLocationThreadManager;
-    private int mTimeInterval;
-    private Handler mHandler;
+final class LocationThread extends HandlerThread {
+    private final LocationThreadManager manager;
+    private Handler handler;
 
-    public LocationThread(Context context, LocationThreadManager locationThreadManager, int timeInterval) {
-        super("LocationThread", Process.THREAD_PRIORITY_MORE_FAVORABLE);
-
-        mContext = context;
-        mLocationThreadManager = locationThreadManager;
-        mTimeInterval = timeInterval;
+    LocationThread(LocationThreadManager manager) {
+        super("MockLocation", Process.THREAD_PRIORITY_DEFAULT);
+        this.manager = manager;
     }
 
-    @Override
-    public synchronized void start() {
-        super.start();
-
-        mHandler = new Handler(getLooper());
-        mHandler.post(mUpdateLocation);
-    }
-
-    public void startThread() {
-        MockLocationProviderManager.startMockingLocation(mContext);
-
+    void startUpdates() {
         start();
+        handler = new Handler(getLooper());
     }
 
-    public void stopThread() {
-        MockLocationProviderManager.stopMockingLocation();
-
-        mHandler.removeCallbacksAndMessages(null);
-        try {
-            quit();
-            interrupt();
-        }
-        catch (Exception e) {}
-        mLocationThreadManager = null;
+    void schedule(long delay) {
+        handler.removeCallbacks(update);
+        handler.postDelayed(update, delay);
     }
 
-    public void updateTimeInterval(int timeInterval) {
-        mTimeInterval = timeInterval;
+    void stopUpdates() {
+        handler.removeCallbacksAndMessages(null);
+        getLooper().quit();
     }
 
-    Runnable mUpdateLocation = new Runnable() {
-        @Override
-        public void run() {
-            try {
-                if (mLocationThreadManager != null) {
-                    LocPoint locPoint = mLocationThreadManager.getUpdateLocPoint();
-                    if (locPoint != null) {
-                        MockLocationProviderManager.exec(locPoint.getLatitude(), locPoint.getLongitude());
-                    }
-                }
-                if ((mLocationThreadManager != null) && mLocationThreadManager.shouldContinue()) {
-                    mHandler.postDelayed(mUpdateLocation, mTimeInterval);
-                }
-            }
-            catch(Exception e) {}
-        }
-    };
+    private final Runnable update = this::runUpdate;
 
-    public Handler getHandler() {
-        return mHandler;
+    private void runUpdate() {
+        manager.tick(this);
     }
 }

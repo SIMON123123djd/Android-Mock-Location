@@ -1,12 +1,9 @@
 package com.github.warren_bank.mock_location.security_model;
 
-import com.github.warren_bank.mock_location.R;
-import com.github.warren_bank.mock_location.data_model.SharedPrefs;
 
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.Manifest;
 import android.net.Uri;
@@ -38,7 +35,7 @@ public final class RuntimePermissions {
           String[] missingPermissions = getMissingPermissions(activity);
 
           if (missingPermissions.length > 0) {
-              activity.requestPermissions(missingPermissions, REQUEST_CODE_PERMISSIONS);
+              activity.requestPermissions(MANDATORY_PERMISSIONS.toArray(new String[0]), REQUEST_CODE_PERMISSIONS);
               return;
           }
         }
@@ -102,8 +99,7 @@ public final class RuntimePermissions {
                         onPermissionsGranted(activity, listener);
                     }
                     else {
-                        // request was cancelled. show the prompts again.
-                        requestPermissions(activity, listener);
+                        listener.onPermissionsDenied(permissions);
                     }
                 }
                 else {
@@ -162,39 +158,16 @@ public final class RuntimePermissions {
         if (Build.VERSION.SDK_INT < 23)
             return new String[0];
 
-        PackageInfo info;
-        try {
-            info = activity.getPackageManager().getPackageInfo(activity.getPackageName(), PackageManager.GET_PERMISSIONS);
-        }
-        catch (PackageManager.NameNotFoundException e) {
-            return new String[0];
-        }
-
-        if (info.requestedPermissions == null) {
-            return new String[0];
-        }
-
         ArrayList<String> missingPermissions = new ArrayList<>();
-        for (int i = 0; i < info.requestedPermissions.length; i++) {
-            if ((info.requestedPermissionsFlags[i] & PackageInfo.REQUESTED_PERMISSION_GRANTED) == 0) {
-                missingPermissions.add(info.requestedPermissions[i]);
+        for (String permission : MANDATORY_PERMISSIONS) {
+            if (activity.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+                missingPermissions.add(permission);
             }
         }
-
-        // permissions that must always be requested individually:
-        missingPermissions.remove(Manifest.permission.ACCESS_BACKGROUND_LOCATION);
-
-        return missingPermissions.toArray(new String[missingPermissions.size()]);
+        return missingPermissions.toArray(new String[0]);
     }
 
-    // =============================================================================================
-    // private implementation: call methods in interface
-    // =============================================================================================
-
     public static void onPermissionsGranted(Activity activity, RuntimePermissionsListener listener) {
-        if (!SharedPrefs.getFixedJoystickEnabled(activity) || canDrawOverlays(activity))
-            listener.onPermissionsGranted();
-        else
-            requestPermissionDrawOverlays(activity);
+        listener.onPermissionsGranted();
     }
 }

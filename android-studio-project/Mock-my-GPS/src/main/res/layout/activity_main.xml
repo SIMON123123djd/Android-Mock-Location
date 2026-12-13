@@ -1,32 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
+<TabHost xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/tabhost" android:fitsSystemWindows="true"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/mock_canvas">
 
-<TabHost
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@android:id/tabhost"
-    android:fitsSystemWindows="true"
-    android:fillViewport="true"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent">
-
-    <LinearLayout
-        android:orientation="vertical"
-        android:fitsSystemWindows="true"
-        android:fillViewport="true"
-        android:layout_width="match_parent"
+    <LinearLayout android:orientation="vertical" android:layout_width="match_parent"
         android:layout_height="match_parent">
-
-        <TabWidget
-            android:id="@android:id/tabs"
-            android:orientation="horizontal"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_weight="0" />
-
-        <FrameLayout
-            android:id="@android:id/tabcontent"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-
+        <LinearLayout android:id="@+id/mock_status_panel"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginLeft="22dp" android:layout_marginRight="22dp"
+            android:layout_marginTop="12dp" android:layout_marginBottom="12dp"
+            android:padding="17dp" android:orientation="vertical">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="center_vertical" android:orientation="horizontal">
+                <ImageView android:layout_width="20dp" android:layout_height="20dp"
+                    android:layout_marginRight="10dp" android:src="@drawable/mock_status_icon"/>
+                <TextView android:id="@+id/mock_status_title" android:layout_width="0dp"
+                    android:layout_weight="1" android:layout_height="wrap_content"
+                    android:textColor="@android:color/white" android:textStyle="bold" android:textSize="22sp"
+                    android:text="@string/mock_off"/>
+            </LinearLayout>
+            <TextView android:id="@+id/mock_status_detail" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="7dp"
+                android:textColor="#F1EBFF" android:textSize="14sp" android:text="@string/mock_idle_detail"/>
+            <Button android:id="@+id/mock_status_stop" style="@style/MockConsoleButton"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="11dp" android:visibility="gone" android:text="@string/mock_stop"/>
+        </LinearLayout>
+        <TabWidget android:id="@android:id/tabs" android:orientation="horizontal"
+            android:layout_width="match_parent" android:layout_height="wrap_content"/>
+        <FrameLayout android:id="@android:id/tabcontent" android:layout_width="match_parent"
+            android:layout_height="0dp" android:layout_weight="1"/>
     </LinearLayout>
 </TabHost>

@@ -2,9 +2,11 @@ package com.github.warren_bank.mock_location.service;
 
 import com.github.warren_bank.mock_location.R;
 import com.github.warren_bank.mock_location.data_model.LocPoint;
+import com.github.warren_bank.mock_location.data_model.SharedPrefs;
 import com.github.warren_bank.mock_location.service.looper.LocationThreadManager;
 import com.github.warren_bank.mock_location.ui.MainActivity;
 
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -13,286 +15,249 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
-import android.os.Binder;
 import android.os.Build;
 import android.os.IBinder;
-import android.view.View;
+import android.os.SystemClock;
+import android.util.Log;
 import android.widget.RemoteViews;
+import android.widget.Toast;
 
 public class LocationService extends Service {
-    private final static int NOTIFICATION_ID          = 1;
-    private final static String ACTION_START          = "START";
-    private final static String ACTION_STOP           = "STOP";
-    private final static String ACTION_PREFS          = "SHARED_PREFS_CHANGE";
-    private final static String EXTRA_ORIGIN_LAT      = "ORIGIN_LAT";
-    private final static String EXTRA_ORIGIN_LON      = "ORIGIN_LON";
-    private final static String EXTRA_DESTINATION_LAT = "DESTINATION_LAT";
-    private final static String EXTRA_DESTINATION_LON = "DESTINATION_LON";
-    private final static String EXTRA_TRIP_DURATION   = "TRIP_DURATION";
+    private static final int NOTIFICATION_ID = 1;
+    private static final String ACTION_START = "START";
+    private static final String ACTION_STOP = "STOP";
+    private static final String ACTION_TIMER = "CHECK_STOP_TIMER";
+    private static final String ACTION_PREFS = "SHARED_PREFS_CHANGE";
+    private static final String EXTRA_STOP_DELAY = "STOP_DELAY_MS";
+    private static final String EXTRA_ORIGIN_LAT = "ORIGIN_LAT";
+    private static final String EXTRA_ORIGIN_LON = "ORIGIN_LON";
+    private static final String EXTRA_DESTINATION_LAT = "DESTINATION_LAT";
+    private static final String EXTRA_DESTINATION_LON = "DESTINATION_LON";
+    private static final String EXTRA_TRIP_DURATION = "TRIP_DURATION";
 
-    private static boolean running = false;
-    private static LocationThreadManager LTM = null;
+    private static boolean running;
+    private static LocationThreadManager manager;
+    private boolean foreground;
+    private int lastFixedCount;
+    private long scheduledDeadline;
 
     @Override
     public void onCreate() {
-        LTM = LocationThreadManager.get();
-        LTM.init(LocationService.this);
-
-        showNotification();
+        super.onCreate();
+        manager = new LocationThreadManager(this);
+        lastFixedCount = SharedPrefs.getFixedCount(this);
     }
 
-    @Override
-    public IBinder onBind(Intent intent) {
-        return null;
-    }
+    @Override public IBinder onBind(Intent intent) { return null; }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        onStart(intent, startId);
-        return START_STICKY;
+        handleCommand(intent);
+        return running ? START_STICKY : START_NOT_STICKY;
     }
 
     @Override
     public void onStart(Intent intent, int startId) {
-        processIntent(intent);
+        // Android 1.6 dispatches through this callback.
+        handleCommand(intent);
+    }
+
+    private void handleCommand(Intent intent) {
+        String action = intent == null ? null : intent.getAction();
+        try {
+            if (ACTION_STOP.equals(action)) {
+                endSession();
+            } else if (ACTION_TIMER.equals(action)) {
+                if (!running) {
+                    stopSelf();
+                } else if (manager.getDeadline() > 0 && SystemClock.elapsedRealtime() >= manager.getDeadline()) {
+                    endSession();
+                }
+            } else if (ACTION_PREFS.equals(action) && running) {
+                int count = SharedPrefs.getFixedCount(this);
+                if (count != lastFixedCount) manager.setStopDelay(defaultStopDelay(this));
+                lastFixedCount = count;
+                manager.refreshPreferences();
+                onSessionChanged();
+            } else if (!running || ACTION_START.equals(action)) {
+                if (!foreground) showStartingNotification();
+                if (ACTION_START.equals(action)) {
+                    LocPoint origin = new LocPoint(intent.getDoubleExtra(EXTRA_ORIGIN_LAT, Double.NaN),
+                        intent.getDoubleExtra(EXTRA_ORIGIN_LON, Double.NaN));
+                    LocPoint destination = new LocPoint(intent.getDoubleExtra(EXTRA_DESTINATION_LAT, Double.NaN),
+                        intent.getDoubleExtra(EXTRA_DESTINATION_LON, Double.NaN));
+                    int duration = intent.getIntExtra(EXTRA_TRIP_DURATION, 0);
+                    if (!origin.isValid() || (duration > 0 && !destination.isValid())) {
+                        if (running) return;
+                        endSession();
+                        return;
+                    }
+                    manager.start(origin, duration > 0 ? destination : null, duration,
+                        intent.getLongExtra(EXTRA_STOP_DELAY, defaultStopDelay(this)));
+                } else if (!manager.restore()) {
+                    endSession();
+                    return;
+                }
+                running = true;
+                onSessionChanged();
+            }
+        } catch (RuntimeException error) {
+            onProviderFailure(error);
+        }
+    }
+
+    public void endSession() {
+        running = false;
+        scheduleStopAlarm(0);
+        try {
+            manager.stop(true);
+        } finally {
+            hideNotification();
+            stopSelf();
+        }
+    }
+
+    public void onProviderFailure(RuntimeException error) {
+        Log.w("LocationService", "Mock location failed", error);
+        endSession();
+        Toast.makeText(this, R.string.mock_provider_error, Toast.LENGTH_LONG).show();
     }
 
     @Override
     public void onDestroy() {
-        hideNotification();
+        running = false;
+        scheduleStopAlarm(0);
+        try {
+            manager.stop(false);
+        } finally {
+            manager = null;
+            hideNotification();
+            super.onDestroy();
+        }
     }
 
-    // -------------------------------------------------------------------------
-    // foregrounding..
-
-    private String getNotificationChannelId() {
-        return getPackageName();
-    }
-
-    private void createNotificationChannel() {
+    private void showStartingNotification() {
         if (Build.VERSION.SDK_INT >= 26) {
-            String channelId       = getNotificationChannelId();
-            NotificationManager NM = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            NotificationChannel NC = new NotificationChannel(channelId, channelId, NotificationManager.IMPORTANCE_HIGH);
-
-            NC.setDescription(channelId);
-            NC.setSound(null, null);
-            NM.createNotificationChannel(NC);
+            NotificationChannel channel = new NotificationChannel(getPackageName(),
+                getString(R.string.mock_channel), NotificationManager.IMPORTANCE_LOW);
+            channel.setSound(null, null);
+            notifications().createNotificationChannel(channel);
         }
+        Notification notification = buildNotification(false);
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+        } else if (Build.VERSION.SDK_INT >= 5) {
+            startForeground(NOTIFICATION_ID, notification);
+        } else {
+            notifications().notify(NOTIFICATION_ID, notification);
+        }
+        foreground = true;
     }
 
-    private void showNotification() {
-        Notification notification = getNotification();
+    public void onSessionChanged() {
+        if (foreground) notifications().notify(NOTIFICATION_ID, buildNotification(true));
+        scheduleStopAlarm(manager.getDeadline());
+    }
 
-        if (Build.VERSION.SDK_INT >= 5) {
-            createNotificationChannel();
-
-            if (Build.VERSION.SDK_INT >= 29)
-                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
-            else
-                startForeground(NOTIFICATION_ID, notification);
-        }
-        else {
-            NotificationManager NM = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            NM.notify(NOTIFICATION_ID, notification);
-        }
+    // The update loop handles the deadline while awake. This alarm also covers device sleep.
+    private void scheduleStopAlarm(long deadline) {
+        if (scheduledDeadline == deadline) return;
+        AlarmManager alarms = (AlarmManager) getSystemService(ALARM_SERVICE);
+        Intent intent = new Intent(this, LocationService.class).setAction(ACTION_TIMER);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent alarm = PendingIntent.getService(this, 1, intent, flags);
+        scheduledDeadline = deadline;
+        if (deadline == 0) alarms.cancel(alarm);
+        else if (Build.VERSION.SDK_INT >= 23) {
+            alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, deadline, alarm);
+        } else alarms.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, deadline, alarm);
     }
 
     private void hideNotification() {
-        if (Build.VERSION.SDK_INT >= 5) {
-            stopForeground(true);
-        }
-        else {
-            NotificationManager NM = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            NM.cancel(NOTIFICATION_ID);
-        }
+        if (foreground && Build.VERSION.SDK_INT >= 5) stopForeground(true);
+        notifications().cancel(NOTIFICATION_ID);
+        foreground = false;
     }
 
-    private Notification getNotification() {
-        Notification notification;
+    private NotificationManager notifications() {
+        return (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+    }
 
-        if (Build.VERSION.SDK_INT >= 26) {
-            Notification.Builder builder = new Notification.Builder(/* context= */ LocationService.this, /* channelId= */ getNotificationChannelId());
-
+    private Notification buildNotification(boolean active) {
+        int title = active ? R.string.mock_on : R.string.mock_starting;
+        Intent open = new Intent(this, MainActivity.class);
+        open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent content = PendingIntent.getActivity(this, 0, open, flags);
+        PendingIntent stop = PendingIntent.getService(this, 0,
+            new Intent(this, LocationService.class).setAction(ACTION_STOP), flags);
+        if (Build.VERSION.SDK_INT >= 11) {
+            Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, getPackageName()) : new Notification.Builder(this);
+            builder.setSmallIcon(R.drawable.mock_status_icon).setOngoing(true).setOnlyAlertOnce(true)
+                .setContentTitle(getText(title)).setContentText(getText(R.string.mock_notification_detail))
+                .setContentIntent(content);
+            if (Build.VERSION.SDK_INT >= 16) {
+                builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, getText(R.string.mock_stop), stop);
+            }
             if (Build.VERSION.SDK_INT >= 31) {
-                builder.setContentTitle(getString(R.string.notification_service_content_line1));
-                builder.setContentText (getString(R.string.notification_service_content_line2));
                 builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
             }
-
-            notification = builder.build();
+            return Build.VERSION.SDK_INT >= 16 ? builder.build() : builder.getNotification();
         }
-        else {
-            notification = new Notification();
-        }
-
-        notification.when          = System.currentTimeMillis();
-        notification.flags         = 0;
-        notification.flags        |= Notification.FLAG_ONGOING_EVENT;
-        notification.flags        |= Notification.FLAG_NO_CLEAR;
-        notification.icon          = R.drawable.launcher;
-        notification.tickerText    = getString(R.string.notification_service_ticker);
-        notification.contentIntent = getPendingIntent_MainActivity();
-     // notification.deleteIntent  = getPendingIntent_StopService();
-
-        if (Build.VERSION.SDK_INT >= 16) {
-            notification.priority  = Notification.PRIORITY_HIGH;
-        }
-        else {
-            notification.flags    |= Notification.FLAG_HIGH_PRIORITY;
-        }
-
-        if (Build.VERSION.SDK_INT >= 21) {
-            notification.visibility = Notification.VISIBILITY_PUBLIC;
-        }
-
-        RemoteViews contentView    = new RemoteViews(getPackageName(), R.layout.service_notification);
-        contentView.setImageViewResource(R.id.notification_icon, R.drawable.launcher);
-        contentView.setTextViewText(R.id.notification_text_line1, getString(R.string.notification_service_content_line1));
-        contentView.setTextViewText(R.id.notification_text_line2, getString(R.string.notification_service_content_line2));
-
-        if (Build.VERSION.SDK_INT < 31)
-            notification.contentView = contentView;
-        if (Build.VERSION.SDK_INT >= 16)
-            notification.bigContentView = contentView;
-        if (Build.VERSION.SDK_INT >= 21)
-            notification.headsUpContentView = contentView;
-
+        Notification notification = new Notification(R.drawable.launcher, getText(title), System.currentTimeMillis());
+        RemoteViews views = new RemoteViews(getPackageName(), R.layout.service_notification);
+        views.setImageViewResource(R.id.notification_icon, R.drawable.launcher);
+        views.setTextViewText(R.id.notification_text_line1, getText(title));
+        views.setTextViewText(R.id.notification_text_line2, getText(R.string.mock_notification_detail));
+        notification.contentView = views;
+        notification.contentIntent = content;
+        notification.flags |= Notification.FLAG_ONGOING_EVENT;
         return notification;
     }
 
-    private PendingIntent getPendingIntent_MainActivity() {
-        Intent intent = new Intent(LocationService.this, MainActivity.class);
-        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-
-        String current_tab_tag = (!LTM.isFlyMode())
-            ? getString(R.string.MainActivity_tab_1_tag)
-            : getString(R.string.MainActivity_tab_2_tag)
-        ;
-        intent.putExtra(getString(R.string.MainActivity_extra_current_tab_tag), current_tab_tag);
-
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= 23)
-            flags |= PendingIntent.FLAG_IMMUTABLE;
-
-        return PendingIntent.getActivity(LocationService.this, 0, intent, flags);
+    public static long defaultStopDelay(Context context) {
+        return Math.max(0L, (long) SharedPrefs.getFixedCount(context) * Math.max(1, SharedPrefs.getTimeInterval(context)));
     }
 
-    private PendingIntent getPendingIntent_StopService() {
-        Intent intent = doStop(LocationService.this, false);
-
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= 23)
-            flags |= PendingIntent.FLAG_IMMUTABLE;
-
-        return PendingIntent.getService(LocationService.this, 0, intent, flags);
+    public static Intent doStart(Context context, boolean send, LocPoint origin, LocPoint destination, int duration) {
+        return doStart(context, send, origin, destination, duration, defaultStopDelay(context));
     }
 
-    // -------------------------------------------------------------------------
-    // process inbound intents
-
-    private void processIntent(Intent intent) {
-        if (intent == null)
-            return;
-
-        String action = intent.getAction();
-        if (action == null)
-            return;
-
-        switch (action) {
-            case ACTION_START: {
-                running = true;
-                LTM.start(processIntentExtras(intent));
-                break;
-            }
-            case ACTION_STOP: {
-                running = false;
-                LTM.stop();
-                stopSelf();
-                break;
-            }
-            case ACTION_PREFS: {
-                LTM.onSharedPrefsChange((short) 0);
-                break;
-            }
-        }
-    }
-
-    private LocPoint processIntentExtras(Intent intent) {
-        double origin_lat      = intent.getDoubleExtra(EXTRA_ORIGIN_LAT,      2000.0);
-        double origin_lon      = intent.getDoubleExtra(EXTRA_ORIGIN_LON,      2000.0);
-        double destination_lat = intent.getDoubleExtra(EXTRA_DESTINATION_LAT, 2000.0);
-        double destination_lon = intent.getDoubleExtra(EXTRA_DESTINATION_LON, 2000.0);
-        int    trip_duration   = intent.getIntExtra(EXTRA_TRIP_DURATION,      0);
-
-        if ((origin_lat > 1000) || (origin_lon > 1000))
-            return null;
-
-        LocPoint origin = new LocPoint(origin_lat, origin_lon);
-        LTM.jumpToLocation(origin);
-
-        if ((destination_lat > 1000) || (destination_lon > 1000) || (trip_duration <= 0))
-            return origin;
-
-        LocPoint destination = new LocPoint(destination_lat, destination_lon);
-        LTM.flyToLocation(destination, trip_duration);
-        return origin;
-    }
-
-    // -------------------------------------------------------------------------
-    // static API for Activities that need to send intents to Service
-
-    public static Intent doStart(Context context, boolean broadcast, LocPoint origin, LocPoint destination, int trip_duration) {
-        if (origin == null)
-            return null;
-
-        Intent intent = new Intent(context, LocationService.class);
-        addIntentExtras(intent, origin, destination, trip_duration);
-        return doAction(context, intent, ACTION_START, broadcast);
-    }
-
-    private static void addIntentExtras(Intent intent, LocPoint origin, LocPoint destination, int trip_duration) {
-        boolean is_trip = (destination != null) && (trip_duration > 0);
-
+    public static Intent doStart(Context context, boolean send, LocPoint origin, LocPoint destination, int duration, long delay) {
+        if (origin == null || !origin.isValid() || (destination != null && !destination.isValid())) return null;
+        Intent intent = new Intent(context, LocationService.class).setAction(ACTION_START);
         intent.putExtra(EXTRA_ORIGIN_LAT, origin.getLatitude());
         intent.putExtra(EXTRA_ORIGIN_LON, origin.getLongitude());
-
-        if (is_trip) {
+        intent.putExtra(EXTRA_STOP_DELAY, delay);
+        if (destination != null && duration > 0) {
             intent.putExtra(EXTRA_DESTINATION_LAT, destination.getLatitude());
             intent.putExtra(EXTRA_DESTINATION_LON, destination.getLongitude());
-            intent.putExtra(EXTRA_TRIP_DURATION,   trip_duration);
+            intent.putExtra(EXTRA_TRIP_DURATION, duration);
         }
-    }
-
-    public static Intent doStop(Context context, boolean broadcast) {
-        if (!running) return null;
-
-        Intent intent = new Intent(context, LocationService.class);
-        return doAction(context, intent, ACTION_STOP, broadcast);
-    }
-
-    public static Intent doSharedPrefsChange(Context context, boolean broadcast) {
-        if (!running) return null;
-
-        Intent intent = new Intent(context, LocationService.class);
-        return doAction(context, intent, ACTION_PREFS, broadcast);
-    }
-
-    private static Intent doAction(Context context, Intent intent, String action, boolean broadcast) {
-        intent.setAction(action);
-
-        if (broadcast)
-            context.startService(intent);
-
+        if (send) {
+            if (Build.VERSION.SDK_INT >= 26 && !running) context.startForegroundService(intent);
+            else context.startService(intent);
+        }
         return intent;
     }
 
-    public static boolean isStarted() {
-        return running;
+    public static Intent doStop(Context context, boolean send) {
+        Intent intent = new Intent(context, LocationService.class).setAction(ACTION_STOP);
+        if (send && running) context.startService(intent);
+        return intent;
     }
 
-    public static LocationThreadManager getLocationThreadManager() {
-        return LTM;
+    public static Intent doSharedPrefsChange(Context context, boolean send) {
+        if (!running) return null;
+        Intent intent = new Intent(context, LocationService.class).setAction(ACTION_PREFS);
+        if (send) context.startService(intent);
+        return intent;
     }
 
+    public static boolean isStarted() { return running; }
+
+    public static LocationThreadManager getLocationThreadManager() { return manager; }
 }

@@ -6,6 +6,8 @@ import com.github.warren_bank.mock_location.data_model.SharedPrefsState;
 import com.github.warren_bank.mock_location.service.LocationService;
 
 import android.app.Activity;
+import android.content.Intent;
+import com.github.warren_bank.mock_location.security_model.RuntimePermissions;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.view.View;
@@ -142,9 +144,20 @@ public class PreferencesActivity extends Activity {
                     LocationService.doSharedPrefsChange(PreferencesActivity.this, true);
                 }
 
-                PreferencesActivity.this.finish();
+                if (fixed_joystick_enabled && !RuntimePermissions.canDrawOverlays(PreferencesActivity.this)) {
+                    RuntimePermissions.requestPermissionDrawOverlays(PreferencesActivity.this);
+                } else {
+                    finish();
+                }
             }
         });
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        LocationService.doSharedPrefsChange(this, true);
+        finish();
     }
 
     private void reset() {

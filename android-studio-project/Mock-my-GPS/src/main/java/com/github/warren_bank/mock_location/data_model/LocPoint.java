@@ -18,14 +18,19 @@ public class LocPoint {
     }
 
     public LocPoint(String text) throws NumberFormatException {
-        String[] parts = text.split(",");
+        String[] parts = text.split(",", -1);
         if (parts.length == 2) {
             mLatitude  = Double.parseDouble(parts[0].trim());
             mLongitude = Double.parseDouble(parts[1].trim());
+            if (!isValid()) throw new NumberFormatException("coordinates outside latitude/longitude bounds");
         }
         else {
             throw new NumberFormatException("expected: latitude,longitude");
         }
+    }
+
+    public boolean isValid() {
+        return mLatitude >= -90 && mLatitude <= 90 && mLongitude >= -180 && mLongitude <= 180;
     }
 
     public double getLatitude() {
