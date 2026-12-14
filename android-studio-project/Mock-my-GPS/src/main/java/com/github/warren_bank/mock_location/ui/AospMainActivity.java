@@ -123,6 +123,14 @@ public class AospMainActivity extends ActivityGroup implements RuntimePermission
     }
 
     @Override
+    public void onBackPressed() {
+        if (getCurrentActivity() instanceof FixedPositionActivity
+            && ((FixedPositionActivity) getCurrentActivity()).dismissMap()) return;
+        if (Build.VERSION.SDK_INT >= 5) super.onBackPressed();
+        else finish();
+    }
+
+    @Override
     protected void onPause() {
         handler.removeCallbacks(refresh);
         super.onPause();

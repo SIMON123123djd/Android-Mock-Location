@@ -5,7 +5,7 @@ Android app that mocks the GPS and Network location providers.
 #### Pick a point on the map
 
 - In Android Developer options, select **Mock my GPS** under **Select mock location app**. Allow precise location and notifications when Android asks.
-- Tap the map to drop a pin and drag it to adjust. Use **Here** to pick your current point, or **Places** for Home and Work. Tap **Start mocking** once the pin is where you want it.
+- Choose **Here**, **Home**, or **Work** from the Location screen. To browse streets, tap **Open map**, drop or drag a pin, then choose **Use this pin**. Tap **Start mocking** to use your selection.
 - **Search** opens a separate address field. Enter a street address with its city or postal code, coordinates, or a Google Maps link. Choose an address match to preview the pin on the map.
 - To bring in a Google Maps pin, paste its link into **Search** or use the Maps share sheet and select **Mock my GPS**. To view your pin in Google Maps, choose **More → Open in Google Maps**. The in-app street map uses OpenStreetMap. Street tiles need an internet connection. Coordinates and saved places remain available offline.
 - Tap **Speak** and say an address, **Home**, **Work**, or **Keep it here**. Use **Edit Home and Work** to save those places. **Keep it here** freezes the current mock point during a session, or uses a fresh device fix when mocking is off.

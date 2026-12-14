@@ -38,6 +38,7 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import com.github.warren_bank.mock_location.ui.components.StreetMapView;
 import android.widget.Button;
@@ -59,6 +60,12 @@ public class FixedPositionActivity extends Activity implements RuntimePermission
 
     private final Handler main = new Handler();
     private StreetMapView map;
+    private boolean mapOpen;
+    private LocPoint beforeMap;
+    private String beforeMapLabel;
+    private TextView homeTitle;
+    private TextView homeCaption;
+    private Button usePin;
     private LocPoint selection;
     private String selectionLabel;
     private TextView selectionTitle;
@@ -78,6 +85,9 @@ public class FixedPositionActivity extends Activity implements RuntimePermission
         super.onCreate(state);
         setContentView(R.layout.activity_fixed_position);
         submit = (Button) findViewById(R.id.button_toggle_state);
+        usePin = (Button) findViewById(R.id.button_map_apply);
+        homeTitle = (TextView) findViewById(R.id.location_home_title);
+        homeCaption = (TextView) findViewById(R.id.location_home_caption);
         selectionTitle = (TextView) findViewById(R.id.map_selection_title);
         selectionCaption = (TextView) findViewById(R.id.map_selection_caption);
         places = getSharedPreferences("quick_places", MODE_PRIVATE);
@@ -94,6 +104,24 @@ public class FixedPositionActivity extends Activity implements RuntimePermission
         }
 
         setupButtons();
+        arrangeMap(getResources().getConfiguration());
+        select(selection, selectionLabel, true);
+        if (state != null && state.getBoolean("mapOpen")) {
+            openMap();
+            beforeMap = parsePoint(state.getString("beforeMap"));
+            beforeMapLabel = state.getString("beforeMapLabel");
+        }
+    }
+
+    private void openMap() {
+        if (mapOpen) return;
+        cancelPending();
+        mapOpen = true;
+        beforeMap = selection;
+        beforeMapLabel = selectionLabel;
+        findViewById(R.id.location_home).setVisibility(View.GONE);
+        findViewById(R.id.pin_screen).setVisibility(View.VISIBLE);
+
         FrameLayout frame = (FrameLayout) findViewById(R.id.map_frame);
         if (Build.VERSION.SDK_INT >= 19) {
             map = new StreetMapView(this);
@@ -113,9 +141,26 @@ public class FixedPositionActivity extends Activity implements RuntimePermission
             findViewById(R.id.button_map_zoom_out).setVisibility(View.GONE);
         }
         if (Build.VERSION.SDK_INT >= 21) frame.setClipToOutline(true);
-        arrangeMap(getResources().getConfiguration());
         select(selection, selectionLabel, true);
-        refreshSession();
+        findViewById(R.id.button_close_map).requestFocus();
+    }
+
+    boolean dismissMap() {
+        if (!mapOpen) return false;
+        closeMap(false);
+        return true;
+    }
+
+    private void closeMap(boolean keepPin) {
+        cancelPending();
+        mapOpen = false;
+        destroyMap();
+        findViewById(R.id.pin_screen).setVisibility(View.GONE);
+        findViewById(R.id.location_home).setVisibility(View.VISIBLE);
+        if (!keepPin) select(beforeMap, beforeMapLabel, false);
+        beforeMap = null;
+        beforeMapLabel = null;
+        findViewById(keepPin ? R.id.button_toggle_state : R.id.button_open_map).requestFocus();
     }
 
     private void setupButtons() {
@@ -125,25 +170,32 @@ public class FixedPositionActivity extends Activity implements RuntimePermission
         findViewById(R.id.button_search).setOnClickListener(v -> showSearch());
         findViewById(R.id.button_voice).setOnClickListener(v -> listen());
         findViewById(R.id.button_here).setOnClickListener(v -> keepHere(false));
-        findViewById(R.id.button_map_places).setOnClickListener(v -> showPlaces());
+        findViewById(R.id.button_home_place).setOnClickListener(v -> usePlace(HOME, false));
+        findViewById(R.id.button_work_place).setOnClickListener(v -> usePlace(WORK, false));
+        findViewById(R.id.button_open_map).setOnClickListener(v -> openMap());
+        findViewById(R.id.button_close_map).setOnClickListener(v -> dismissMap());
+        findViewById(R.id.button_map_search_expanded).setOnClickListener(v -> showSearch());
+        usePin.setOnClickListener(v -> {
+            if (selection != null) closeMap(true);
+        });
         findViewById(R.id.button_map_more).setOnClickListener(v -> showMore());
         findViewById(R.id.button_map_zoom_in).setOnClickListener(v -> zoomMap(true));
         findViewById(R.id.button_map_zoom_out).setOnClickListener(v -> zoomMap(false));
         if (Build.VERSION.SDK_INT >= 14) {
             for (int id : new int[]{R.id.button_toggle_state, R.id.button_search, R.id.button_voice, R.id.button_here,
-                R.id.button_map_places, R.id.button_map_more, R.id.button_map_zoom_in, R.id.button_map_zoom_out}) {
+                R.id.button_home_place, R.id.button_work_place, R.id.button_open_map, R.id.button_close_map,
+                R.id.button_map_search_expanded, R.id.button_map_apply, R.id.button_map_more,
+                R.id.button_map_zoom_in, R.id.button_map_zoom_out}) {
                 Button button = (Button) findViewById(id);
                 button.setAllCaps(false);
-                if (Build.VERSION.SDK_INT >= 21 && (id == R.id.button_search || id == R.id.button_voice
-                    || id == R.id.button_map_more || id == R.id.button_toggle_state)) {
-                    button.setElevation(dp(2));
-                }
+                if (Build.VERSION.SDK_INT >= 21 && id == R.id.button_open_map) button.setElevation(dp(3));
             }
         }
     }
 
     private boolean wideLayout;
     private LinearLayout side;
+    private ScrollView sideScroll;
     private View searchRow;
     private View quickRow;
     private View pinDock;
@@ -169,24 +221,29 @@ public class FixedPositionActivity extends Activity implements RuntimePermission
             root.removeView(pinDock);
             root.setOrientation(LinearLayout.HORIZONTAL);
             frame.setLayoutParams(new LinearLayout.LayoutParams(0, -1, 1));
+            sideScroll = new ScrollView(this);
             side = new LinearLayout(this);
+            sideScroll.addView(side, new ScrollView.LayoutParams(-1, -2));
             side.setOrientation(LinearLayout.VERTICAL);
             side.setPadding(dp(12), 0, 0, 0);
             side.addView(searchRow, tools);
             side.addView(quickRow, shortcuts);
             side.addView(pinDock, dock);
-            root.addView(side, new LinearLayout.LayoutParams(dp(265), -1));
+            root.addView(sideScroll, new LinearLayout.LayoutParams(dp(252), -1));
         } else {
             side.removeAllViews();
-            root.removeView(side);
+            root.removeView(sideScroll);
             side = null;
+            sideScroll = null;
             root.setOrientation(LinearLayout.VERTICAL);
             root.addView(searchRow, 0);
             frame.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1));
             root.addView(quickRow);
             root.addView(pinDock);
         }
-        if (Build.VERSION.SDK_INT >= 19 && map != null) frame.post(() -> map.refreshSize());
+        if (Build.VERSION.SDK_INT >= 19 && map != null) frame.post(() -> {
+            if (map != null) map.refreshSize();
+        });
     }
 
     @Override public void onConfigurationChanged(Configuration configuration) {
@@ -241,26 +298,17 @@ public class FixedPositionActivity extends Activity implements RuntimePermission
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> search.run());
     }
 
-    private void showPlaces() {
-        cancelPending();
-        new AlertDialog.Builder(getParent()).setTitle(R.string.mock_map_places)
-            .setItems(new String[]{placeLabel(HOME), placeLabel(WORK), getString(R.string.mock_edit_places)},
-                (dialog, index) -> {
-                    if (index < 2) usePlace(index == 0 ? HOME : WORK, false);
-                    else new AlertDialog.Builder(getParent()).setTitle(R.string.mock_edit_places)
-                        .setItems(new String[]{placeLabel(HOME), placeLabel(WORK)},
-                            (edit, choice) -> editPlace(choice == 0 ? HOME : WORK)).show();
-                }).show();
-    }
-
     private void showMore() {
         cancelPending();
         long delay = LocationService.isStarted() ? LocationService.getLocationThreadManager().getStopDelay() : selectedDelay();
         String timer = getString(R.string.mock_timer_value, delay == 0
             ? getString(R.string.mock_timer_off) : minutesLabel(delay));
-        new AlertDialog.Builder(getParent()).setItems(new String[]{timer, getString(R.string.mock_google_open)},
-            (dialog, index) -> {
+        new AlertDialog.Builder(getParent()).setItems(new String[]{timer, getString(R.string.mock_edit_places),
+            getString(R.string.mock_google_open)}, (dialog, index) -> {
                 if (index == 0) chooseTimer();
+                else if (index == 1) new AlertDialog.Builder(getParent()).setTitle(R.string.mock_edit_places)
+                    .setItems(new String[]{placeLabel(HOME), placeLabel(WORK)},
+                        (edit, choice) -> editPlace(choice == 0 ? HOME : WORK)).show();
                 else if (selection == null) openExternal(Uri.parse("https://www.google.com/maps"));
                 else openExternal(Uri.parse("https://www.google.com/maps/search/").buildUpon()
                     .appendQueryParameter("api", "1").appendQueryParameter("query",
@@ -284,6 +332,9 @@ public class FixedPositionActivity extends Activity implements RuntimePermission
     protected void onSaveInstanceState(Bundle state) {
         if (selection != null) state.putString("location", selection.toString());
         state.putString("locationLabel", selectionLabel);
+        state.putBoolean("mapOpen", mapOpen);
+        if (beforeMap != null) state.putString("beforeMap", beforeMap.toString());
+        state.putString("beforeMapLabel", beforeMapLabel);
         state.putLong("nextDelay", nextDelay);
         super.onSaveInstanceState(state);
     }
@@ -305,20 +356,25 @@ public class FixedPositionActivity extends Activity implements RuntimePermission
     }
 
     @Override protected void onDestroy() {
+        destroyMap();
+        super.onDestroy();
+    }
+
+    private void destroyMap() {
         if (map != null) {
             ViewGroup parent = (ViewGroup) map.getParent();
             if (parent != null) parent.removeView(map);
             map.destroy();
             map = null;
         }
-        super.onDestroy();
     }
 
     void refreshSession() {
         boolean active = LocationService.isStarted();
         String action = getString(active ? R.string.mock_update : R.string.mock_start);
         if (!action.contentEquals(submit.getText())) submit.setText(action);
-        submit.setEnabled(selection != null);
+        submit.setVisibility(selection == null ? View.GONE : View.VISIBLE);
+        usePin.setEnabled(selection != null);
     }
 
     private long selectedDelay() {
@@ -676,10 +732,13 @@ public class FixedPositionActivity extends Activity implements RuntimePermission
     private void select(LocPoint point, String label, boolean focus) {
         selection = point;
         selectionLabel = label;
-        selectionTitle.setText(point == null ? getString(R.string.mock_map_pick)
-            : label == null ? getString(R.string.mock_map_pin) : label);
-        selectionCaption.setText(point == null ? getString(R.string.mock_map_help)
-            : String.format(Locale.US, "%.5f, %.5f", point.getLatitude(), point.getLongitude()));
+        String coordinates = point == null ? null
+            : String.format(Locale.US, "%.5f, %.5f", point.getLatitude(), point.getLongitude());
+        String name = label == null ? getString(R.string.mock_map_pin) : label;
+        selectionTitle.setText(point == null ? getString(R.string.mock_map_pick) : name);
+        selectionCaption.setText(point == null ? getString(R.string.mock_map_help) : coordinates);
+        homeTitle.setText(point == null ? getString(R.string.mock_location_choose) : name);
+        homeCaption.setText(point == null ? getString(R.string.mock_location_choose_hint) : coordinates);
         if (Build.VERSION.SDK_INT >= 19 && map != null && point != null) map.showPin(point, focus);
         refreshSession();
     }

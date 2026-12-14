@@ -58,7 +58,7 @@
     <string name="mock_timer_custom">Custom duration</string>
     <string name="mock_timer_minutes">Minutes</string>
     <string name="mock_timer_invalid">Enter a whole number from 1 to 10,080 minutes.</string>
-    <string name="mock_map_tab">Map</string>
+    <string name="mock_map_tab">Location</string>
     <string name="mock_map_trip">Trip</string>
     <string name="mock_map_search">Search address or link</string>
     <string name="mock_map_search_hint">Address, coordinates, or Google Maps link</string>
@@ -78,6 +78,18 @@
     <string name="mock_google_open">Open in Google Maps</string>
     <string name="mock_google_invalid">Could not read a place from that Google Maps link. Try the address or coordinates.</string>
     <string name="mock_map_no_browser">No app is available to open this link.</string>
+    <string name="mock_location_choose">Choose a location</string>
+    <string name="mock_location_choose_hint">Pick a saved place or browse the map.</string>
+    <string name="mock_location_open_map">Open map</string>
+    <string name="mock_location_close_map">Close map</string>
+    <string name="mock_location_use_pin">Use this pin</string>
+    <string name="mock_location_search">Search</string>
+    <style name="MockMapLaunchButton" parent="MockConsoleButton">
+        <item name="android:background">@drawable/mock_map_launch</item>
+        <item name="android:minHeight">72dp</item>
+        <item name="android:textSize">19sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
     <style name="MockQuietButton" parent="MockConsoleButton">
         <item name="android:background">@drawable/mock_quiet_button</item>
     </style>
