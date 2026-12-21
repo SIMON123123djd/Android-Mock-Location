@@ -1,0 +1,49 @@
+name: LocSim IPA
+on:
+  push:
+    branches: [ios-locsim]
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Rockykln/locsim
+          ref: 62d2ac1fad554c368f468423f2163f104a5e2d56
+          path: src
+          persist-credentials: false
+      - run: cd src && python3 ../prepare.py
+      - uses: ./src/.github/actions/prepare-ios
+      - name: Compile and inspect
+        working-directory: src
+        run: |
+          set -eo pipefail
+          swift test --package-path Packages/LocSimCore
+          xcodebuild -project LocSim.xcodeproj -scheme LocSim -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tee build.log | tail -30
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/LocSim.app Payload/
+          app=Payload/LocSim.app
+          test -x "$app/LocSim"
+          test ! -d "$app/PlugIns"
+          test ! -f "$app/embedded.mobileprovision"
+          plutil -lint "$app/Info.plist"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = dev.simon.locsim.local
+          lipo -verify_arch arm64 "$app/LocSim"
+          cp LICENSE "$app/LocSim-LICENSE.txt"
+          ditto -c -k --keepParent Payload LocSim.ipa
+          unzip -tq LocSim.ipa
+          shasum -a 256 LocSim.ipa
+      - if: failure()
+        run: grep -A4 'error:' src/build.log | head -100 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LocSim-SideStore
+          path: src/LocSim.ipa
+          if-no-files-found: error
+
