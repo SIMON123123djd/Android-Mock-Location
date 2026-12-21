@@ -26,12 +26,15 @@ jobs:
           set -eo pipefail
           swift test --package-path Packages/LocSimCore
           xcodebuild -project LocSim.xcodeproj -scheme LocSim -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tee build.log | tail -30
+          xcodebuild -project LocSim.xcodeproj -target LocSim -configuration Release -sdk iphoneos -showBuildSettings > settings.txt
+          if grep -E '^[[:space:]]*CODE_SIGN_ENTITLEMENTS = [^ ]+' settings.txt; then exit 1; fi
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/LocSim.app Payload/
           app=Payload/LocSim.app
           test -x "$app/LocSim"
           test ! -d "$app/PlugIns"
           test ! -f "$app/embedded.mobileprovision"
+          if codesign -d --entitlements :- "$app" 2>/dev/null | grep -E 'networkextension|application-groups|ubiquity'; then exit 1; fi
           plutil -lint "$app/Info.plist"
           test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = dev.simon.locsim.local
           lipo -verify_arch arm64 "$app/LocSim"
